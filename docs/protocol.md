@@ -72,9 +72,32 @@ Risk of each option, judged from its name only:
 "Gas gauge" is the STC3115 battery fuel gauge. "Slot header" and "Entity
 Mgr" probably describe how images are stored in flash.
 
-**Caution:** If the menu reads one character at a time, typing `16` sends
-`1` first, which opens option 1 (Enter MAC Address). Find out how input is
-read before you use any two-digit option.
+#### How the menu reads input
+
+The menu reads a whole line, not one keystroke at a time. Confirmed
+2026-12-03:
+
+- The button echoes each character as it arrives but doesn't act on it.
+  Sending `6` with no line ending got only the echo `6`.
+- A CR LF submits the buffered line. After that, the `6` above ran option 6.
+- An unrecognized line, such as `x`, gets `*****Invalid Response` and the
+  menu again.
+- After each option, the button prints the menu again.
+
+So sending `16` followed by CR LF selects option 16, not option 1. Always send
+the option number and the line ending together, as `beam_serial.py send`
+does by default. Sending digits without a line ending leaves them in the
+buffer, and they'd be prepended to the next line.
+
+The first `help` session echoed only `h`. Why the rest of `help` wasn't
+echoed is unknown, and `help` might not be a real command: any
+unrecognized line might print the menu.
+
+#### Option results
+
+| Option | Output | Status |
+| --- | --- | --- |
+| 6. Show Software Version | `board ID = FF2`, `Firmware version 1.5.88 -- Built on Apr 25 2019 -- at 07:54:52` | Confirmed 2026-12-03 |
 
 ## Advertising
 
