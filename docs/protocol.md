@@ -394,6 +394,40 @@ Confirmed:
 The photo then appeared on the display, upright and centered. This confirms
 that images must be rotated 180 degrees before encoding. Confirmed.
 
+### First GIF upload
+
+On 2026-12-03, `tools/beam_upload.py` sent the three-frame
+`samples/count123.gif` as clip ID `0xb49cf748`. Confirmed:
+
+- Frames 0 and 1 were accepted (`00` after every message) and stored in
+  slots 126 and 127, the last two slots that had never been used.
+- Frame 2 was rejected. After its start frame message, the button sent `07`.
+  The later messages for that frame got `0d`, `09`, and `10`. The end frame
+  and end GIF messages still got `00`.
+- Factory menu option 15 then showed clip 7 with `numImages = 3` but only
+  slots 126 and 127, as the active entity. `numFreeSlots` dropped from 37 to
+  35.
+- The start frame acknowledgment took about 2.5 seconds for frames 0 and 1,
+  probably while the button erased a 512 KB slot. For frame 2, `07` came
+  back at once.
+
+**No fresh slots (guess):** `numFreeSlots` counts 35 free, but the button
+only wrote to slots that had never been used (125–127, `Valid = 0`, type
+`NONE`). The other "free" slots still hold old data with `Valid = 1`. So
+`07` probably means no usable slot. The firmware might reuse old slots only
+after content is deleted, or it might not reuse them at all. Until that's
+known, the button can't store new content.
+
+**Notification codes (guess):** `00` means OK. `07` probably means no slot
+available. `0d`, `09`, and `10` came back for messages sent after a
+rejected start, so they probably mean "no transfer in progress" or similar.
+
+### Deleting content
+
+From the app's code: to delete a GIF clip, write its 8-byte content ID to
+d0004 (`DELETE_GIF`). Images use b0004 and slideshows c0004 the same way.
+The app waits 300 ms per frame for a GIF deletion. Untested.
+
 ### Upload tool
 
 `tools/beam_upload.py` implements both sequences. By default it only prints
