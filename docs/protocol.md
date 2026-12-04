@@ -313,8 +313,9 @@ App name: `PANIC_BUTTON_SERVICE`.
 ## Image transfer
 
 Everything in this section comes from the official Android app's code,
-version 1.8.5. The single image sequence is **confirmed on the button**
-(2026-12-03, see [First upload](#first-upload)). The GIF sequence is untested.
+version 1.8.5. Both the single image and the GIF sequences are **confirmed
+on the button** (2026-12-03, see [First upload](#first-upload) and
+[First complete GIF upload](#first-complete-gif-upload)).
 
 ### Image format
 
@@ -434,6 +435,14 @@ known, the button can't store new content.
 available. `0d`, `09`, and `10` came back for messages sent after a
 rejected start, so they probably mean "no transfer in progress" or similar.
 
+### First complete GIF upload
+
+After three clips were deleted to free space, `tools/beam_upload.py` sent
+`samples/count123.gif` again. The display played all three frames, one
+second each, in order and upright. Confirmed over USB: the clip took the
+freed entry at index 0, with its 3 frames in slots 42, 43, and 52. So the
+button reuses the lowest erased slots and the lowest free clip entry.
+
 ### Deleting content
 
 From the app's code: to delete a GIF clip, write its 8-byte content ID to
@@ -455,8 +464,9 @@ and 15:
 writing each ID to d0004, about 5 seconds apart. Confirmed over USB: all 29
 of their slots became `NONE`, so 31 slots are now usable. `numFreeSlots`
 went to 66 (31 usable plus 35 orphaned), `numImages` to 46, and the clip
-list kept clips 3–6. `numGifClipEntities` reads 3 with 4 clips listed, so
-it holds the highest index, not the count. Confirmed.
+list kept clips 3–6. `numGifClipEntities` reads 3 with 4 clips listed.
+After the next upload it read 4 with 5 clips (indexes 0 and 3–6), so it
+holds the number of clips minus one. Confirmed.
 
 ### Orphaned slots
 
@@ -512,8 +522,12 @@ charging-only state with the display unpowered.
 `tools/beam_upload.py` implements both sequences. By default it only prints
 the messages it would write. It differs from the app in one way: it skips
 the app's content sync (comparing a0007 with the app's saved value and
-re-reading the content list) and only checks the free slot count. Not yet
-tested with a GIF.
+re-reading the content list) and only checks the free slot count. Tested
+with a single image and a GIF.
+
+The free slot count (a0006) includes orphaned slots, which uploads can't
+use, so the tool's check can pass when the upload will still fail. The
+tool stops at the first error notification instead.
 
 ### CRC
 
