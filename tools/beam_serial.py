@@ -83,12 +83,16 @@ def main():
 
     name = find_port(args.port)
     print(f"Opening {name}. Logging to {LOG}.")
+    with LOG.open("a") as f:
+        f.write(f"--- {datetime.now():%Y-%m-%d %H:%M:%S} {args.cmd} on {name} ---\n")
     with serial.Serial(name, args.baud, timeout=0.2) as port:
         if args.cmd == "listen":
             print("Listening. Press Ctrl+C to stop.")
             if args.seconds:
                 if not read_for(port, args.seconds):
                     print("Nothing received.")
+                    with LOG.open("a") as f:
+                        f.write("(nothing received)\n")
             else:
                 while True:
                     read_for(port, 1)
@@ -100,6 +104,8 @@ def main():
             log(">>", payload)
             if not read_for(port, args.wait):
                 print("No reply.")
+                with LOG.open("a") as f:
+                    f.write("(no reply)\n")
 
 
 if __name__ == "__main__":
