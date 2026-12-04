@@ -338,12 +338,15 @@ config dump).
   reads of a0006, a0008, and 2a19 worked right after the display went off
   (1.6 s in all) and again 60 seconds later (2.4 s). With the display on,
   the same reads took 3.9 s. Connecting doesn't turn the display on.
-- **One scan missed the button.** Earlier the same day, after the display
-  had been off for 60 seconds, a 10-second scan didn't find the button.
-  Nothing else was connected. Unexplained. Guess: the button advertises
-  more slowly after a long time without a connection (the firmware has an
-  `idle advertising` message), and the earlier attempt came after a long
-  gap. Use `beam_char.py --scan SECONDS` to scan for longer.
+- **The button stops advertising after a while without a connection.**
+  Confirmed 2026-12-04 on USB power: with the display off and no connection
+  for 11 minutes, a 60-second scan didn't find the button. One press of
+  power woke the display, and the next scan found the button in 0.1 s. An
+  earlier 10-second scan, after an unknown idle time, also missed it.
+  Whether the display being off matters, or only the time without a
+  connection, isn't known yet. So an app should ask the user to press
+  power when a scan doesn't find the button. Use
+  `beam_char.py --scan SECONDS` to scan for longer.
 
 ## GATT services and characteristics
 
