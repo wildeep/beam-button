@@ -429,7 +429,35 @@ rejected start, so they probably mean "no transfer in progress" or similar.
 
 From the app's code: to delete a GIF clip, write its 8-byte content ID to
 d0004 (`DELETE_GIF`). Images use b0004 and slideshows c0004 the same way.
-The app waits 300 ms per frame for a GIF deletion. Untested.
+The app waits 300 ms per frame for a GIF deletion.
+
+**Tested 2026-12-03 for a GIF clip:** writing `48 f7 9c b4 00 00 00 00` to
+d0004 deleted the broken test clip. Confirmed with factory menu options 14
+and 15:
+
+- Slots 126 and 127 went back to `Valid = 0`, type `NONE`, ID all `ff`. So
+  deleting erases the slots, and they're usable again.
+- The clip left the GIF list (`numGifClipEntities` back to 6), and
+  `numFreeSlots` went from 35 back to 37.
+- The display switched to clip 6.
+
+### Orphaned slots
+
+The 35 other slots counted as free aren't in the image list, but they still
+hold old data with `Valid = 1`, so uploads can't use them. Their IDs don't
+belong to any current image or clip:
+
+| Content ID | Slots | Type |
+| --- | --- | --- |
+| `0x010f6f` | 16–39, 45–51 (31 slots) | GIF frames |
+| `0x01280f` | 40 | Image |
+| `0x012df6` | 41 | Image |
+| `0x015df1` | 44 | Image |
+| `0x01a984` | 80 | Image |
+
+This is probably content the button dropped from its database without
+erasing. Whether a delete command with an orphaned ID erases these slots is
+unknown.
 
 ### Upload tool
 
