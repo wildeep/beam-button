@@ -222,11 +222,25 @@ def print_plan(steps, verbose):
 async def send(steps, is_gif, slots_needed):
     from bleak import BleakClient, BleakScanner  # only when really sending
 
-    device = await BleakScanner.find_device_by_filter(
-        lambda d, adv: (d.name or adv.local_name or "").upper().startswith("BEAM"),
-        timeout=20)
+    print("Searching for the button (up to 20 seconds)...")
+    seen = {}
+
+    def on_seen(d, adv):
+        seen[d.address] = (d.name or adv.local_name or "", adv.rssi)
+
+    async with BleakScanner(detection_callback=on_seen) as scanner:
+        device = None
+        for _ in range(40):
+            await asyncio.sleep(0.5)
+            device = next((d for d in scanner.discovered_devices
+                           if (seen.get(d.address, ("",))[0]).upper().startswith("BEAM")), None)
+            if device:
+                break
     if device is None:
-        sys.exit("No BEAM button found. Close other apps connected to it and retry.")
+        print("No BEAM button found. Nothing was sent. Devices seen, strongest first:")
+        for addr, (name, rssi) in sorted(seen.items(), key=lambda kv: -kv[1][1])[:15]:
+            print(f"  {rssi:4} dBm  {name or '(no name)'}  {addr}")
+        sys.exit("Wake the button, check that no phone app is connected to it, and retry.")
     print(f"Connected to {device.name}")
 
     def on_notify(_, data):
