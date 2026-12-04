@@ -204,8 +204,118 @@ its contents:
 from `1.3.17.dfu` (September 2017) to `1.5.88-dev.dfu` (June 14, 2019), plus
 desktop apps and Windows tools. On 2026-12-03 the server still served
 `1.5.88-dev.dfu` (286,653 bytes, ETag `93d360607977e6c06356d7e6f0333a0b`)
-and `1.5.87.dfu` (286,552 bytes). The button reports 1.5.88, so
-`1.5.88-dev.dfu` is probably its firmware. Guess.
+and `1.5.87.dfu` (286,552 bytes). `1.5.88-dev.dfu` matches the button's
+firmware: it contains the same version and build stamp (`Apr 25 2019`,
+`07:54:52`) that factory option 6 prints. Confirmed 2026-12-03.
+
+## Firmware
+
+`1.5.88-dev.dfu` was downloaded on 2026-12-03 (SHA-256
+`b54b79aec1fcee432676acd9d3e2e9477cff552897cb4f61d2955caec2b72273`). It's a
+DfuSe file with one target, `BEAM-1.5.88-BATTERY`, holding one 286,344-byte
+image for flash address `0x08000000`. The image isn't encrypted and keeps
+its debug messages and function names. Confirmed. The file isn't in this
+repository; download it from `firmware.beamauthentic.com` to repeat the
+analysis.
+
+Everything in this section comes from reading the disassembly. None of it is
+tested on hardware unless it says so.
+
+### Pins
+
+| Pin | Use | Evidence |
+| --- | --- | --- |
+| PA0 | Power button, high when pressed | Read by the power button handlers. PA0 is also the STM32's wake-up pin. |
+| PD11 | Function button, low when pressed | Read by the function button handlers |
+| PA9 | USB power present | Read at startup and in the main loop to decide USB behavior |
+| PD2 | Holds the button's power on (guess) | Set high at startup; set low when the button turns itself off |
+
+### Button timers
+
+The firmware times presses with software timers.
+
+| Timer | Length | Starts when | When it runs out |
+| --- | --- | --- | --- |
+| Power hold | 3 s | Power is pressed | See [Holding power](#holding-power) |
+| Power release | 500 ms | Power is released | Counts the presses: one or two |
+| Function hold | 3 s | Function is pressed | Long-press event, then starts the panic timer |
+| Function release | 500 ms | Function is released | Single- or double-press event |
+| Panic | 6 s | The function hold timer runs out | Panic mode, if the function button is still down and panic is enabled |
+| Low power | 5 s | Restarted by every button release and by Bluetooth activity | Lets the main loop enter low-power mode |
+
+So a hold is anything over 3 seconds, and a second press must start within
+500 ms of the first release to count as a double press.
+
+### What each press does
+
+| Press | Display on | Display off |
+| --- | --- | --- |
+| Power, once | Sends the single-press-power event, which probably shows the battery level (the FAQ says so) | Turns the display on at brightness 100, then sends the same event |
+| Power, twice | Switches between the normal brightness and the button dim level (a000a) | Turns the display on and switches the brightness the same way |
+| Power, hold 3 s | See [Holding power](#holding-power) | Same as with the display on |
+| Function, once | Next image, slide, or GIF step | No change found |
+| Function, twice | Previous image | No change found |
+| Function, hold 3 s | Long-press event: switches between single image and slideshow | No change found |
+| Function, hold 9 s | Panic mode, if enabled (f service) | Same |
+| Both, while starting up on USB | Writes `0xDEADBEEF` to RAM and restarts, the same as factory option 8. Probably enters DFU mode. **Avoid.** | Same |
+
+The function button events don't check whether the display is off. Only a
+power press turns the display back on. Every press of either button resets
+the auto-dim timer.
+
+### Holding power
+
+When the power hold timer runs out, the firmware checks PA9:
+
+- **On USB power:** It saves the entity data and the settings database to
+  flash, sets the brightness to 0, and marks the display as off. Nothing
+  else stops. This matches the 6-second hold confirmed earlier: the uptime
+  kept counting and `isDirty` became `false`.
+- **On battery:** It turns the button off. It saves to flash, drives PE3
+  and PD2 low, waits for the power button to be released, and then restarts
+  the processor. Without USB power, dropping PD2 probably cuts the power
+  before the restart happens.
+
+So the firmware's threshold is 3 seconds. The FAQ says 5, and the owner
+measured about 6; part of the difference might be how long the press takes
+to register.
+
+The firmware has no code that restarts the button when power is held
+longer on USB. The restart seen on 2026-12-03 after a longer hold probably
+came from hardware, such as the charger chip or the nRF52832. Guess.
+
+### Turning on from battery
+
+At startup without USB power, the firmware waits 3 seconds and then sets
+PD2 high. So power must stay held through that wait, or the button turns
+off again. This explains the FAQ's 5-second hold to turn the button on.
+Guess.
+
+### Auto dim and auto off
+
+- **Auto dim (a000b):** The setting is in seconds. When the timer runs out,
+  the brightness drops to the button dim level (a000a). Any button press
+  restores the normal brightness and restarts the timer.
+- **Auto off (a000c):** The setting is in seconds. When it runs out, the
+  button turns off the same way as a power hold on battery. Auto off is
+  turned off while USB power is connected and turned back on when it's
+  unplugged.
+
+### Low-power mode
+
+Five seconds after the last button release, the main loop puts the
+processor into STM32 stop mode. It doesn't do this while Bluetooth is
+active or while certain charger states hold. It sets a real-time clock
+wake-up for the shortest of the auto-dim time, the auto-off time, and the
+slideshow interval, capped at 30 seconds and shortened by 5 seconds. A
+button press also wakes it. Whether the display keeps its image in stop mode
+isn't known. Guess: it does, because the panel has its own memory.
+
+### Charging
+
+When USB power arrives, the firmware sends a charger-inserted event (event
+6), which probably shows the charging screen (`.charging_logo_slot` in the
+config dump).
 
 ## Advertising
 
@@ -530,7 +640,8 @@ had kept counting (181,858,667 ms, against 178,727,791 ms about 50 minutes
 earlier), and the USB serial port stayed up throughout. So it's a display
 sleep, not a restart. `isDirty` changed from `true` to `false`, so turning
 the display off probably saves the database to flash. The orphaned slots
-were unchanged.
+were unchanged. The firmware explains this: see
+[Holding power](#holding-power).
 
 **Holding the power button longer restarts the button.** Confirmed
 2026-12-03: a longer hold (over 6 seconds; exact time not measured) made the

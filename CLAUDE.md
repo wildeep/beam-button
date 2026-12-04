@@ -43,6 +43,8 @@ Never do these without the user's explicit approval in the current session:
   `d0004` (each deletes content).
 - Any Bluetooth write before reading and recording the current value, so it
   can be restored.
+- Holding both buttons while the button starts up on USB power: the
+  firmware treats it like option 8 and probably enters DFU mode.
 
 Also:
 
