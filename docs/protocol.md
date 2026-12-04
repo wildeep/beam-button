@@ -310,7 +310,8 @@ version 1.8.5. The single image sequence is **confirmed on the button**
 
 - The app sends a **JPEG file**, not raw pixels. Images are 400×400
   (`BEAM_BMP_DEFAULT_SIZE = 400`).
-- The app **rotates each image 180 degrees** before encoding it.
+- The app **rotates each image 180 degrees** before encoding it. Confirmed
+  on the button: a rotated upload displays upright.
 - JPEG quality is 85 for a single image and 55 for each GIF frame.
 - A GIF is sent as one JPEG per frame, with each frame's duration.
 
@@ -389,7 +390,8 @@ Confirmed:
 - Before the upload, a0001 read `0x0269a9`, GIF clip 3, which matched the
   active clip. So a0001 reports the content on screen.
 
-The photo then appeared on the display. Confirmed.
+The photo then appeared on the display, upright and centered. This confirms
+that images must be rotated 180 degrees before encoding. Confirmed.
 
 ### Upload tool
 
