@@ -473,7 +473,14 @@ had kept counting (181,858,667 ms, against 178,727,791 ms about 50 minutes
 earlier), and the USB serial port stayed up throughout. So it's a display
 sleep, not a restart. `isDirty` changed from `true` to `false`, so turning
 the display off probably saves the database to flash. The orphaned slots
-were unchanged. How to fully restart the button is unknown.
+were unchanged.
+
+**Holding the power button longer restarts the button.** Confirmed
+2026-12-03: a longer hold (over 6 seconds; exact time not measured) made the
+USB serial port drop for about one second, and the uptime afterward started
+near zero. The display stayed off after the restart. The restart didn't
+clear the orphaned slots: all 31 slots of `0x010f6f` remained, and only
+slots 126 and 127 were `NONE`.
 
 ### Upload tool
 
