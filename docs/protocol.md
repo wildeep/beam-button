@@ -199,6 +199,14 @@ its contents:
   DFU. How they're encoded is unknown; the app's code would show it.
   `CleanUp` might be what clears orphaned slots. Guess.
 
+**Firmware files are still online.** The Internet Archive saved a listing of
+`firmware.beamauthentic.com` from August 17, 2019. It lists firmware files
+from `1.3.17.dfu` (September 2017) to `1.5.88-dev.dfu` (June 14, 2019), plus
+desktop apps and Windows tools. On 2026-12-03 the server still served
+`1.5.88-dev.dfu` (286,653 bytes, ETag `93d360607977e6c06356d7e6f0333a0b`)
+and `1.5.87.dfu` (286,552 bytes). The button reports 1.5.88, so
+`1.5.88-dev.dfu` is probably its firmware. Guess.
+
 ## Advertising
 
 | Field | Value | Status |
