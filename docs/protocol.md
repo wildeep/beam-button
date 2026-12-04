@@ -450,6 +450,14 @@ and 15:
   `numFreeSlots` went from 35 back to 37.
 - The display switched to clip 6.
 
+**Deleting real clips, 2026-12-03:** at the owner's request, clips 0–2
+(`0x0269a8`, `0x0269a6`, `0x0269ad`; 14, 3, and 12 frames) were deleted by
+writing each ID to d0004, about 5 seconds apart. Confirmed over USB: all 29
+of their slots became `NONE`, so 31 slots are now usable. `numFreeSlots`
+went to 66 (31 usable plus 35 orphaned), `numImages` to 46, and the clip
+list kept clips 3–6. `numGifClipEntities` reads 3 with 4 clips listed, so
+it holds the highest index, not the count. Confirmed.
+
 ### Orphaned slots
 
 The 35 other slots counted as free aren't in the image list, but they still
