@@ -66,7 +66,9 @@ file is ignored by Git. To share results, copy the relevant parts into
 
 ## Project layout
 
-- `tools/`: Python scripts for exploring and talking to the button.
+- `tools/`: Python scripts for exploring and talking to the button over
+  Bluetooth (`beam_explore.py`, `beam_char.py`) and USB serial
+  (`beam_serial.py`).
 - `docs/protocol.md`: What's known about the button's BLE protocol.
 
 ## Disclaimer

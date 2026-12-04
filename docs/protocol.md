@@ -13,6 +13,22 @@ communicates over Bluetooth Low Energy (BLE). Mark each entry as **confirmed**
 - **Other hardware:** Side button (used for an SOS feature in the official
   app), ambient light sensor, battery rated for about 24 hours.
 
+## USB
+
+The charging port carries data. With a data cable, macOS lists the button in
+System Information as **STM32 Virtual ComPort in FS Mode** at 12 Mb/s. That's
+the STM32F469 application processor exposing a USB serial port (CDC ACM),
+which macOS names `/dev/cu.usbmodem*`. Confirmed 2026-12-03. A charge-only
+cable shows nothing.
+
+What the serial port accepts is unknown. Use `tools/beam_serial.py`.
+
+| Field | Value | Status |
+| --- | --- | --- |
+| USB Vendor ID | TBD (STMicroelectronics is `0x0483`) | |
+| USB Product ID | TBD | |
+| Serial port output on connect | TBD | |
+
 ## Advertising
 
 | Field | Value | Status |

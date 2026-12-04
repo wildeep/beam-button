@@ -15,3 +15,6 @@ build/
 DerivedData/
 *.xcuserstate
 xcuserdata/
+
+# Serial session logs
+serial_log.txt
