@@ -13,7 +13,8 @@ The button is a real, irreplaceable device connected to this Mac. Two ways in:
 - **USB serial** (needs a data cable): STM32F469, `/dev/cu.usbmodem*`. Use
   `tools/beam_serial.py`. Sending `help` prints a factory test menu.
 - **Bluetooth LE**: nRF52832, name `BEAM_xxxxxx`. Use `tools/beam_explore.py`
-  and `tools/beam_char.py`. Only one connection at a time.
+  and `tools/beam_char.py`. `tools/beam_upload.py` uploads images; it only
+  prints its plan unless given `--send`. Only one connection at a time.
 
   The Bluetooth tools only work from the macOS Terminal app. Run from
   Claude's shell or its Terminal panel, Python crashes with SIGABRT (exit

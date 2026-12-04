@@ -370,6 +370,14 @@ message.
 6. After the last frame, write `05 03` (end GIF).
 7. Write a0007 and a0001 as for a single image.
 
+### Upload tool
+
+`tools/beam_upload.py` implements both sequences. By default it only prints
+the messages it would write. It differs from the app in one way: it skips
+the app's content sync (comparing a0007 with the app's saved value and
+re-reading the content list) and only checks the free slot count. Not yet
+tested on the button.
+
 ### CRC
 
 The CRC matches the STM32's hardware CRC unit:
@@ -380,7 +388,9 @@ The CRC matches the STM32's hardware CRC unit:
   little-endian 32-bit words, most significant bit first.
 
 This isn't the common zlib CRC-32. Python's `zlib.crc32` gives a different
-result.
+result. It equals CRC-32/MPEG-2 computed over the data with each 4-byte word
+reversed, and the word `0x12345678` gives `0xDF8A8A2B`. Both checked against
+the upload tool's implementation.
 
 ### Pairing
 
