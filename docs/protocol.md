@@ -117,7 +117,7 @@ a `Valid` flag, and a type:
 | Slots | Type | Notes |
 | --- | --- | --- |
 | 0–1 | `CONFIG` | |
-| 2–15 | `FACTORY` | `uniqueID` low bytes count down 112, 111, 100, 90, 80, … 10, then 110 and 0. Built-in images. Probably the ones factory menu option 5 shows: battery charge status screens, mode icons, test colors, and the BEAM logo. The countdown IDs might be battery levels. Guess |
+| 2–15 | `FACTORY` | `uniqueID` low bytes count down 112, 111, 100, 90, 80, … 10, then 110 and 0. Built-in images. Probably the ones factory menu option 5 shows: battery charge status screens, mode icons, test colors, and the BEAM logo. Option 5 shows a charge-status screen for each 10% from 10% to 100% (confirmed), so slots 4–13, with IDs 100 down to 10, are probably those screens, one per level. Slots 2, 3, 14, and 15 (IDs 112, 111, 110, and 0) probably hold the other images. Guess |
 | 16–124 | `IMAGE` or `IMAGE GIFCLIP` | User content |
 | 125–127 | `NONE` | `Valid = 0`, `uniqueID` all `ff`: empty |
 
