@@ -98,6 +98,7 @@ unrecognized line might print the menu.
 | Option | Output | Status |
 | --- | --- | --- |
 | 6. Show Software Version | `board ID = FF2`, `Firmware version 1.5.88 -- Built on Apr 25 2019 -- at 07:54:52` | Confirmed 2026-12-03 |
+| 5. Display Static Images | Echo `5`, then nothing else for about 26 seconds, then the menu again. Sends no image data over USB. What it shows on the display is unrecorded | Confirmed 2026-12-03 |
 | 14. Dump slot Header | Table of 128 flash slots; see [Image storage](#image-storage) | Confirmed 2026-12-03 |
 | 15. Dump Entity Mgr | Image index and GIF clip list; see [Image storage](#image-storage) | Confirmed 2026-12-03 |
 | 16. Dump Config | Settings, clock, identity; see [Config dump](#config-dump) | Confirmed 2026-12-03 |
