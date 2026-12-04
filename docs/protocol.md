@@ -343,10 +343,19 @@ config dump).
   for 11 minutes, a 60-second scan didn't find the button. One press of
   power woke the display, and the next scan found the button in 0.1 s. An
   earlier 10-second scan, after an unknown idle time, also missed it.
-  Whether the display being off matters, or only the time without a
-  connection, isn't known yet. So an app should ask the user to press
-  power when a scan doesn't find the button. Use
-  `beam_char.py --scan SECONDS` to scan for longer.
+  The display doesn't matter: with the display on and no connection for 11
+  minutes, a 60-second scan also missed the button (confirmed 2026-12-04).
+  So an app should ask the user to press power when a scan doesn't find
+  the button. Use `beam_char.py --scan SECONDS` to scan for longer, and
+  `--wait TIME` to time idle tests.
+- **Advertising runs for 6 minutes, then stops.** From the firmware: the
+  STM32 runs the Bluetooth stack and uses the nRF52832 only as the radio
+  (Nordic's serialization transport). Its advertising settings are fast
+  advertising every 152.5 ms for 180 seconds, then slow advertising every
+  500 ms for 180 seconds. After that the button stops advertising (the
+  firmware logs `idle advertising` and calls `sleep_mode_enter`).
+  Advertising probably restarts after a disconnect and after a power press.
+  Matches the tests above; the exact 6-minute limit isn't tested yet.
 
 ## GATT services and characteristics
 
