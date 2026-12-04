@@ -456,8 +456,15 @@ belong to any current image or clip:
 | `0x01a984` | 80 | Image |
 
 This is probably content the button dropped from its database without
-erasing. Whether a delete command with an orphaned ID erases these slots is
-unknown.
+erasing.
+
+**Deleting an orphaned ID does nothing.** Confirmed 2026-12-03: writing
+`6f 0f 01 00 00 00 00 00` to d0004 left all 31 slots of `0x010f6f`
+unchanged, and `numFreeSlots`, `numImages`, and the GIF list stayed the
+same. The delete command apparently only acts on IDs in the database.
+
+The entity manager dump shows `isDirty = true`. That might mean a cleanup
+is pending, perhaps at the next restart. Guess.
 
 ### Upload tool
 
