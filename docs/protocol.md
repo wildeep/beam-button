@@ -199,7 +199,7 @@ notifying characteristic besides `5cee0001` and `40310002`.
 
 | Short name | Properties | Value read | Decoded | Possible purpose |
 | --- | --- | --- | --- | --- |
-| a0001 | read, write | `a6 69 02 00 00 00 00 00` | 158118 (`0x0269a6`) | A content unique ID: it equals GIF clip 1's ID in the entity manager dump. Not storage size |
+| a0001 | read, write | `a6 69 02 00 00 00 00 00` | 158118 (`0x0269a6`) | Probably the unique ID of the content on screen. Read again later in the evening of 2026-12-03, it was `0x0269a8`, which is GIF clip 0, the active entity in the entity manager dump. The earlier value is clip 1's ID. Not storage size. Guess |
 | a0002 | read, write | `46` | 70 | Brightness, in percent |
 | a0003 | read, write | `00` | 0 | Mode or flag |
 | a0005 | read, write | `2c 01` | 300 | Timeout in seconds (5 minutes), such as screen off |
@@ -217,7 +217,7 @@ notifying characteristic besides `5cee0001` and `40310002`.
 
 | Short name | Properties | Value read | Possible purpose |
 | --- | --- | --- | --- |
-| b0001 | read | `4a` (74) | Unknown |
+| b0001 | read | `4a` (74) | Number of images: matches `numImages = 74` in the entity manager dump |
 | b0002 | write | | Unknown |
 | b0003 | read | `ff ff ff ff ff ff ff ff` | Unset value |
 | b0004 | write | | Unknown |
@@ -228,7 +228,7 @@ notifying characteristic besides `5cee0001` and `40310002`.
 
 | Short name | Properties | Value read | Possible purpose |
 | --- | --- | --- | --- |
-| c0001 | read | `fe` (254) | Unknown |
+| c0001 | read | `fe` (254, or -2 as a signed byte) | Number of slideshows: matches `numSlideShowEntities = -2` in the entity manager dump |
 | c0002 | write | | Unknown |
 | c0003 | read, write | `ff ff ff ff ff ff ff ff` | Unset value |
 | c0004 | write | | Unknown |
@@ -238,27 +238,38 @@ notifying characteristic besides `5cee0001` and `40310002`.
 | c0008 | read, write | `0a 00` (10) | Unknown |
 | c0009 | read, write | Read failed and disconnected | Don't read |
 
-Services B and C share a pattern: read characteristics alternate with
-write-only ones, and unset values read as all `ff`. They might be settings
-stores, such as the SOS contact or slideshow settings.
+Services B, C, and D share a pattern: read characteristics alternate with
+write-only ones, and unset values read as all `ff`. Their first
+characteristics match counts in the factory menu's entity manager dump
+(option 15), so each service probably manages one kind of content:
+
+| Service | Content | Evidence |
+| --- | --- | --- |
+| B (`5e82…`) | Images | b0001 = 74 = `numImages` |
+| C (`38bb…`) | Slideshows | c0001 = -2 = `numSlideShowEntities` |
+| D (`99ce…`) | GIF clips | d0001 = 6 = `numGifClipEntities`; d0003 and d0005 match clip 6 |
+
+The value matches are confirmed (read 2026-12-03). What each service does
+with them is a guess. The write-only characteristics might be commands, such
+as create, select, or delete. Don't write to them until you know which.
 
 ### Service D: `99ce0000-4d11-4477-b0fc-cf126889724c`
 
-Values not read yet.
+Probably GIF clips. Values read 2026-12-03.
 
-| Short name | Properties |
-| --- | --- |
-| d0001 | read |
-| d0002 | write |
-| d0003 | read, write |
-| d0004 | write |
-| d0005 | read, write |
-| d0006 | write |
-| d0007 | read, write |
+| Short name | Properties | Value read | Possible purpose |
+| --- | --- | --- | --- |
+| d0001 | read | `06` (6) | Number of GIF clips: matches `numGifClipEntities = 6` |
+| d0002 | write | | Unknown. Possibly a command |
+| d0003 | read, write | `1a 6d 02 00 00 00 00 00` (`0x026d1a`) | Unique ID of GIF clip 6, the working clip (`workingGifClipInstance = 6`) |
+| d0004 | write | | Unknown. Possibly a command |
+| d0005 | read, write | `0d` (13) | Frame count of GIF clip 6: matches its `numImages = 13` |
+| d0006 | write | | Unknown. Possibly a command |
+| d0007 | read, write | `ff ff ff ff ff ff ff ff` | Unset value |
 
 ### Service E: `5cee0000-f17a-43c4-b4c6-1771fca1bc8f`
 
-Values not read yet. The layout (a notify-and-write control characteristic
+The layout (a notify-and-write control characteristic
 plus a fast-write data characteristic) is typical for a file-transfer or
 firmware-update channel. **Don't write to this service** until you know which
 one it is, because a bad firmware write could break the button.
@@ -267,29 +278,29 @@ one it is, because a bad firmware write could break the button.
 | --- | --- | --- |
 | e0001 | write, notify | Control and acknowledgments |
 | e0002 | write without response | Bulk data |
-| e0003 | read | Status or version |
+| e0003 | read | Read `00 10 00 00` (4096) on 2026-12-03. Possibly a block or buffer size in bytes |
 
 ### Service F: `40310000-2a7c-466f-bda2-fa0b0efd3786`
 
-Values not read yet.
+Values read 2026-12-03. Purpose unknown.
 
-| Short name | Properties |
-| --- | --- |
-| f0001 | write |
-| f0002 | read, notify |
-| f0003 | read, write |
+| Short name | Properties | Value read |
+| --- | --- | --- |
+| f0001 | write | |
+| f0002 | read, notify | `00` |
+| f0003 | read, write | `01` |
 
 ### Standard services
 
-Values not read yet.
+Values read 2026-12-03.
 
-| Service | Characteristic | Short name |
-| --- | --- | --- |
-| Device Information (`180a`) | Manufacturer Name String | 2a29 |
-| Device Information (`180a`) | Serial Number String | 2a25 |
-| Device Information (`180a`) | Hardware Revision String | 2a27 |
-| Device Information (`180a`) | Firmware Revision String | 2a26 |
-| Battery Service (`180f`) | Battery Level | 2a19 |
+| Service | Characteristic | Short name | Value read |
+| --- | --- | --- | --- |
+| Device Information (`180a`) | Manufacturer Name String | 2a29 | `BeamAuthentic` |
+| Device Information (`180a`) | Serial Number String | 2a25 | Not read. Likely a serial number |
+| Device Information (`180a`) | Hardware Revision String | 2a27 | The Plant Serial Number (PSN) from the config dump, not a revision. Value not recorded |
+| Device Information (`180a`) | Firmware Revision String | 2a26 | `1.5.88`: the same as the STM32 firmware version from factory menu option 6 |
+| Battery Service (`180f`) | Battery Level | 2a19 | `64` (100%), on USB power |
 
 ## Image transfer
 

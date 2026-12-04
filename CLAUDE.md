@@ -15,6 +15,12 @@ The button is a real, irreplaceable device connected to this Mac. Two ways in:
 - **Bluetooth LE**: nRF52832, name `BEAM_xxxxxx`. Use `tools/beam_explore.py`
   and `tools/beam_char.py`. Only one connection at a time.
 
+  The Bluetooth tools only work from the macOS Terminal app. Run from
+  Claude's shell or its Terminal panel, Python crashes with SIGABRT (exit
+  code 134): macOS counts the Claude app as responsible, and the Claude app
+  doesn't declare Bluetooth use. Ask the user to run Bluetooth commands in
+  Terminal and paste the output. Serial tools work from Claude's shell.
+
 Activate the virtual environment before running tools:
 `source .venv/bin/activate`.
 
