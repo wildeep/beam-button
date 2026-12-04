@@ -243,9 +243,18 @@ async def send(steps, is_gif, slots_needed):
         sys.exit("Wake the button, check that no phone app is connected to it, and retry.")
     print(f"Connected to {device.name}")
 
+    # The button answers each control message with a notification on e0001:
+    # 00 for OK, anything else for an error (07 seemed to mean "no free slot").
+    errors = []
+    got_reply = asyncio.Event()
+
     def on_notify(_, data):
+        data = bytes(data)
         stamp = datetime.now().strftime("%H:%M:%S.%f")[:-3]
-        print(f"{stamp} e0001 notify: {bytes(data).hex(' ')}")
+        print(f"{stamp} e0001 notify: {data.hex(' ')}")
+        if data and data[0] != 0:
+            errors.append(data)
+        got_reply.set()
 
     async with BleakClient(device, timeout=20) as client:
         async def read(name):
@@ -277,9 +286,20 @@ async def send(steps, is_gif, slots_needed):
                              "Stopping mid-transfer.")
             else:
                 no_response = s.char == "e0002"
+                got_reply.clear()
                 await client.write_gatt_char(CHARS[s.char], s.data, response=not no_response)
                 if s.char != "e0002":
                     print(f">> {s.char} {s.data.hex(' ')}  # {s.note}")
+                if s.char == "e0001":
+                    # Give the reply a moment to arrive. Some messages get none.
+                    try:
+                        await asyncio.wait_for(got_reply.wait(), 0.5)
+                    except asyncio.TimeoutError:
+                        pass
+                if errors:
+                    sys.exit(f"The button answered {errors[0].hex(' ')} (an error). "
+                             f"Stopped after step {n}: {s.note}. The content may be "
+                             "partly stored; check with factory menu option 15.")
         print(f"Done in {time.time() - start:.1f} s.")
         await asyncio.sleep(1)  # let any last notifications arrive
 

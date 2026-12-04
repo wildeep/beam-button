@@ -407,6 +407,9 @@ On 2026-12-03, `tools/beam_upload.py` sent the three-frame
 - Factory menu option 15 then showed clip 7 with `numImages = 3` but only
   slots 126 and 127, as the active entity. `numFreeSlots` dropped from 37 to
   35.
+- The display played the clip: the red 1 for one second, then the green 2
+  for two seconds. So the button kept the three 1-second frame times and
+  held frame 1 through the missing frame 2.
 - The start frame acknowledgment took about 2.5 seconds for frames 0 and 1,
   probably while the button erased a 512 KB slot. For frame 2, `07` came
   back at once.
