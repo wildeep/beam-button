@@ -1,0 +1,74 @@
+# beam-button
+
+Tools for controlling a BEAM Authentic Smart Button from a Mac, without the
+official app.
+
+The BEAM Smart Button is a wearable pin with a 1.4-inch, 400×400 round AMOLED
+display. It receives images, slideshows, and animated GIFs over Bluetooth Low
+Energy (BLE) through a Nordic nRF52832 chip. The official iOS app (version
+2.4.11, last updated 2019-10-04) no longer detects the button, and the button's
+Bluetooth protocol isn't publicly documented.
+
+This project aims to document that protocol and build a macOS app that sends
+images to the button.
+
+## Status
+
+Early research. The button still advertises over BLE and appears in LightBlue.
+The protocol isn't known yet.
+
+| Stage | Status |
+| --- | --- |
+| Confirm the button advertises over BLE | Done |
+| List the button's services and characteristics | In progress |
+| Work out the image transfer protocol | Not started |
+| Send an image from a Python script | Not started |
+| Build a Swift app for macOS and iOS | Not started |
+
+## Requirements
+
+- A Mac with Bluetooth LE. Development uses an M1 Mac mini.
+- Python 3.9 or later.
+- A BEAM Authentic Smart Button.
+
+## Get started
+
+1. Clone the repository, and then install the dependencies:
+
+   ```bash
+   git clone https://github.com/wildeep/beam-button.git
+   cd beam-button
+   pip3 install -r requirements.txt
+   ```
+
+2. Close any app that's connected to the button, such as LightBlue or the BEAM
+   app. The button accepts only one connection at a time.
+
+3. Run the explorer:
+
+   ```bash
+   python3 tools/beam_explore.py
+   ```
+
+   If macOS asks whether Terminal can use Bluetooth, click **Allow**, and then
+   run the command again. If the script doesn't find the button, run it with
+   `--all` to list every nearby BLE device.
+
+The script saves its output to `beam_report.txt` in the current folder. That
+file is ignored by Git. To share results, copy the relevant parts into
+[`docs/protocol.md`](docs/protocol.md).
+
+## Project layout
+
+- `tools/`: Python scripts for exploring and talking to the button.
+- `docs/protocol.md`: What's known about the button's BLE protocol.
+
+## Disclaimer
+
+This project isn't affiliated with or endorsed by BEAM Authentic. It's for
+interoperability with hardware you own. Sending malformed data to the button
+could leave it in a bad state, so experiment carefully.
+
+## License
+
+[MIT](LICENSE)
