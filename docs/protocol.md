@@ -98,7 +98,7 @@ unrecognized line might print the menu.
 | Option | Output | Status |
 | --- | --- | --- |
 | 6. Show Software Version | `board ID = FF2`, `Firmware version 1.5.88 -- Built on Apr 25 2019 -- at 07:54:52` | Confirmed 2026-12-03 |
-| 5. Display Static Images | Echo `5`, then nothing else for about 26 seconds, then the menu again. Sends no image data over USB. What it shows on the display is unrecorded | Confirmed 2026-12-03 |
+| 5. Display Static Images | Echo `5`, then nothing else for about 26 seconds, then the menu again. Sends no image data over USB. The display cycles through built-in images: battery charge status, single image and slideshow icons, red, green, and blue test screens, black, and the BEAM logo | Confirmed 2026-12-03 |
 | 14. Dump slot Header | Table of 128 flash slots; see [Image storage](#image-storage) | Confirmed 2026-12-03 |
 | 15. Dump Entity Mgr | Image index and GIF clip list; see [Image storage](#image-storage) | Confirmed 2026-12-03 |
 | 16. Dump Config | Settings, clock, identity; see [Config dump](#config-dump) | Confirmed 2026-12-03 |
@@ -117,7 +117,7 @@ a `Valid` flag, and a type:
 | Slots | Type | Notes |
 | --- | --- | --- |
 | 0–1 | `CONFIG` | |
-| 2–15 | `FACTORY` | `uniqueID` low bytes count down 112, 111, 100, 90, 80, … 10, then 110 and 0. Built-in images, purpose unknown |
+| 2–15 | `FACTORY` | `uniqueID` low bytes count down 112, 111, 100, 90, 80, … 10, then 110 and 0. Built-in images. Probably the ones factory menu option 5 shows: battery charge status screens, mode icons, test colors, and the BEAM logo. The countdown IDs might be battery levels. Guess |
 | 16–124 | `IMAGE` or `IMAGE GIFCLIP` | User content |
 | 125–127 | `NONE` | `Valid = 0`, `uniqueID` all `ff`: empty |
 
