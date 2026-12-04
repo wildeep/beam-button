@@ -21,6 +21,11 @@ Examples:
     python3 tools/beam_char.py poll a0006 a0007 --every 5
     python3 tools/beam_char.py watch a0008             # print notifications
     python3 tools/beam_char.py --scan 60 read a0006    # scan up to 60 s
+    python3 tools/beam_char.py --wait 11m --scan 60 read a0006
+
+--wait delays the command, for tests that need the button left alone for a
+set time. Each run prints timestamps for when it was issued, when it
+started, when it found and connected to the button, and when it finished.
 
 Writes can change the button's state. Read a value first so you can restore it.
 """
@@ -71,6 +76,33 @@ def describe(data: bytes) -> str:
     return "  ".join(parts)
 
 
+def stamp(event: str) -> None:
+    print(f"[{datetime.now():%H:%M:%S}] {event}", flush=True)
+
+
+def duration(text: str) -> float:
+    """Parse a duration such as 90, 90s, 11m, or 1h into seconds."""
+    units = {"s": 1, "m": 60, "h": 3600}
+    text = text.strip().lower()
+    try:
+        if text and text[-1] in units:
+            return float(text[:-1]) * units[text[-1]]
+        return float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a duration: {text!r}") from None
+
+
+async def wait(seconds: float) -> None:
+    until = datetime.now().timestamp() + seconds
+    stamp(f"Waiting {seconds:g} s, until "
+          f"{datetime.fromtimestamp(until):%H:%M:%S}. Don't touch the button.")
+    while (left := until - datetime.now().timestamp()) > 0:
+        await asyncio.sleep(min(left, 60))
+        left = until - datetime.now().timestamp()
+        if left >= 1:
+            stamp(f"{left:.0f} s left")
+
+
 async def find_button(seconds: float = 10):
     start = time.monotonic()
     device = await BleakScanner.find_device_by_filter(
@@ -78,15 +110,18 @@ async def find_button(seconds: float = 10):
         timeout=seconds,
     )
     if device is None:
-        sys.exit(f"No BEAM button found in {seconds:g} s. "
-                 "Close other apps connected to it and retry.")
-    print(f"Found {device.name} after {time.monotonic() - start:.1f} s of scanning")
+        stamp(f"No BEAM button found in {seconds:g} s. "
+              "Close other apps connected to it and retry.")
+        sys.exit(1)
+    stamp(f"Found {device.name} after {time.monotonic() - start:.1f} s of scanning")
     return device
 
 
 async def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--wait", type=duration, default=0, metavar="TIME",
+                        help="wait this long before scanning, such as 90, 90s, or 11m")
     parser.add_argument("--scan", type=float, default=10, metavar="SECONDS",
                         help="how long to scan for the button (default 10)")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -103,9 +138,20 @@ async def main():
     p_watch.add_argument("chars", nargs="+")
     args = parser.parse_args()
 
+    stamp("Issued")
+    try:
+        if args.wait:
+            await wait(args.wait)
+        stamp(f"Started: scanning for up to {args.scan:g} s")
+        await run(args)
+    finally:
+        stamp("Finished")
+
+
+async def run(args):
     device = await find_button(args.scan)
-    print(f"Connected to {device.name}")
     async with BleakClient(device, timeout=20) as client:
+        stamp(f"Connected to {device.name}")
         if args.cmd == "read":
             for name in args.chars:
                 try:
