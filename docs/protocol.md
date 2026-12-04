@@ -33,6 +33,49 @@ accepts is unknown. Use `tools/beam_serial.py`.
 | Manufacturer string | `STMicroelectronics` | Confirmed |
 | Serial port output on connect | TBD | |
 
+### Factory test menu
+
+Sending `help` followed by CR LF prints this menu. Confirmed 2026-12-03. The
+button echoed the first character (`h`) before the menu, so it might read
+input one character at a time.
+
+```text
+1.  Enter MAC Address
+2.  Test Accelerometer
+3.  Test Ambient Light Sensor
+4.  Test Gas Gauge
+5.  Display Static Images
+6.  Show Software Version
+7.  Erase User Images
+8.  Transition to DFU Mode
+9.  Show RSSI
+10. Test Display Brightness
+11. Enter DSN
+12. Enter PSN
+13. Set Brightness
+14. Dump slot Header
+15. Dump Entity Mgr
+16. Dump Config
+Select an option >
+```
+
+Risk of each option, judged from its name only:
+
+| Risk | Options | Why |
+| --- | --- | --- |
+| Read-only (probably safe) | 2, 3, 4, 6, 9, 14, 15, 16 | Tests and dumps |
+| Changes the display only | 5, 10, 13 | Shows images or sets brightness |
+| **Don't use** | 1, 11, 12 | Overwrites the Bluetooth MAC address or serial numbers (DSN, PSN) |
+| **Don't use** | 7 | Erases stored images |
+| **Don't use yet** | 8 | Firmware-update mode; the way back out is unknown |
+
+"Gas gauge" is the STC3115 battery fuel gauge. "Slot header" and "Entity
+Mgr" probably describe how images are stored in flash.
+
+**Caution:** If the menu reads one character at a time, typing `16` sends
+`1` first, which opens option 1 (Enter MAC Address). Find out how input is
+read before you use any two-digit option.
+
 ## Advertising
 
 | Field | Value | Status |
