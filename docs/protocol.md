@@ -98,6 +98,72 @@ unrecognized line might print the menu.
 | Option | Output | Status |
 | --- | --- | --- |
 | 6. Show Software Version | `board ID = FF2`, `Firmware version 1.5.88 -- Built on Apr 25 2019 -- at 07:54:52` | Confirmed 2026-12-03 |
+| 14. Dump slot Header | Table of 128 flash slots; see [Image storage](#image-storage) | Confirmed 2026-12-03 |
+| 15. Dump Entity Mgr | Image index and GIF clip list; see [Image storage](#image-storage) | Confirmed 2026-12-03 |
+| 16. Dump Config | Settings, clock, identity; see [Config dump](#config-dump) | Confirmed 2026-12-03 |
+
+All three dumps only printed text, and the button kept working afterward.
+
+### Image storage
+
+From options 14 and 15, run 2026-12-03.
+
+**Slots (confirmed):** Storage is 128 slots of 512 KB (`0x80000`) each,
+starting at address `0x00000000`, so 64 MB in all. That's probably an
+external flash chip. Each slot header has an address, an 8-byte `uniqueID`,
+a `Valid` flag, and a type:
+
+| Slots | Type | Notes |
+| --- | --- | --- |
+| 0–1 | `CONFIG` | |
+| 2–15 | `FACTORY` | `uniqueID` low bytes count down 112, 111, 100, 90, 80, … 10, then 110 and 0. Built-in images, purpose unknown |
+| 16–124 | `IMAGE` or `IMAGE GIFCLIP` | User content |
+| 125–127 | `NONE` | `Valid = 0`, `uniqueID` all `ff`: empty |
+
+**One frame per slot (guess):** Each GIF frame takes a whole slot. A raw
+400×400 frame at 24-bit color is 480,000 bytes, which fits in 512 KB, so the
+button probably stores decoded raw frames rather than GIF files. If so, the
+Mac app might have to decode GIFs and send raw pixels.
+
+**Entity manager (confirmed):** The database (`dbVersion = 4`) tracks:
+
+- **Images:** `numImages = 74`, a list of slot numbers in display order,
+  and `numFreeSlots = 38`. Slots that hold old data but aren't in any list
+  seem to count as free.
+- **Slideshows:** Up to 56 entries. None in use (`numSlideShowEntities = -2`).
+- **GIF clips:** Up to 22 entries, each with a `uniqueId`, a frame count
+  (up to 24), and the slot of each frame. Seven clips are in use (index 0
+  to 6), but `numGifClipEntities` reads 6, so it might count from 0.
+- **Active entity:** `SFFS_GIFCLIP_TYPE`, clip 0. "SFFS" is probably the
+  firmware's flash file system.
+
+**Unique IDs (guess):** Clip IDs are little-endian counters, such as
+`0x0269a6`, `0x0269a8`, and `0x026d1a`. Frames of one clip share the clip's
+ID. The official app or its server probably assigned them.
+
+### Config dump
+
+From option 16, run 2026-12-03. The button also prints its Bluetooth MAC
+address and two serial numbers, which aren't recorded here.
+
+| Field | Value | Matching BLE characteristic |
+| --- | --- | --- |
+| Date and Time | `02.01.2000@17:40:21` | None. The clock was never set, or reset on power loss |
+| System uptime | 178,727,791 ms (about 2 days) | |
+| Display mode | `0x2` | Unknown. Possibly GIF mode |
+| brightness | `0x46` (70) | a0002 (confirmed match) |
+| autoAdjust | `0x0` | Possibly a0003 |
+| idleSeconds | `0x12c` (300) | a0005 (confirmed match) |
+| secondsTIlNextExpression | `0x1e` (30) | Unknown |
+| configId | `a4 e9 9f 60` | a0007 (confirmed match) |
+| dbRev | 3 | |
+| panicModeState | `PANIC_MODE_IDLE_STATE` | The SOS feature |
+
+The raw bytes "From Flash" start `03 00 02 46 00 2c 01 1e 00 39 00`: `dbRev`,
+a zero byte, display mode, brightness, autoAdjust, idleSeconds (2 bytes, little-endian),
+secondsTIlNextExpression (2 bytes), and then `0x39` (57), which matches
+a000a. So a000a is a stored setting the dump doesn't name. The last nonzero
+bytes are the configId.
 
 ## Advertising
 
@@ -133,15 +199,15 @@ notifying characteristic besides `5cee0001` and `40310002`.
 
 | Short name | Properties | Value read | Decoded | Possible purpose |
 | --- | --- | --- | --- | --- |
-| a0001 | read, write | `a6 69 02 00 00 00 00 00` | 158118 | Storage used or free, in bytes |
+| a0001 | read, write | `a6 69 02 00 00 00 00 00` | 158118 (`0x0269a6`) | A content unique ID: it equals GIF clip 1's ID in the entity manager dump. Not storage size |
 | a0002 | read, write | `46` | 70 | Brightness, in percent |
 | a0003 | read, write | `00` | 0 | Mode or flag |
 | a0005 | read, write | `2c 01` | 300 | Timeout in seconds (5 minutes), such as screen off |
 | a0006 | read | `26` | 38 | Not battery percent: the screen showed 100% on USB power at the time. Possibly temperature in °C |
-| a0007 | read, write | `a4 e9 9f 60` | 2021-05-15 15:32:52 UTC | Clock or last time set |
+| a0007 | read, write | `a4 e9 9f 60` | 2021-05-15 15:32:52 UTC | `configId` from the config dump (confirmed match). Probably the time settings were last saved |
 | a0008 | read, notify | `00 00 00 00 19 00 00 00` | 0, 25 | Status or transfer progress |
 | a0009 | write | | | Command |
-| a000a | read, write | `39` | 57 | Unknown |
+| a000a | read, write | `39` | 57 | Stored config setting after secondsTIlNextExpression, unnamed in the dump (confirmed match) |
 | a000b | read, write | `00 00` | 0 | Unknown |
 | a000c | read, write | `00 00` | 0 | Unknown |
 | a000e | write | | | Command |
