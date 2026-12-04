@@ -22,6 +22,8 @@ from pathlib import Path
 from bleak import BleakClient, BleakScanner
 
 SCAN_SECONDS = 8
+# Characteristics not to read. Reading 38bb0009 made the button disconnect.
+SKIP_READ = {"38bb0009-064f-4251-9929-f00f49b22d1b"}
 REPORT = Path.cwd() / "beam_report.txt"
 lines = []
 
@@ -76,7 +78,9 @@ async def dump(device):
                 out(f"  CHAR {char.uuid}  handle={char.handle}")
                 out(f"       description: {char.description}")
                 out(f"       properties:  {props}")
-                if "read" in char.properties:
+                if char.uuid.lower() in SKIP_READ:
+                    out("       value:  (skipped: reading it disconnects the button)")
+                elif "read" in char.properties:
                     try:
                         value = await client.read_gatt_char(char)
                         out(f"       value:  {fmt_value(bytes(value))}")

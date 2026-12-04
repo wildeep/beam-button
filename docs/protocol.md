@@ -17,21 +17,133 @@ communicates over Bluetooth Low Energy (BLE). Mark each entry as **confirmed**
 
 | Field | Value | Status |
 | --- | --- | --- |
-| Device name | TBD | |
-| Advertised service UUIDs | TBD | |
-| Manufacturer data | TBD | |
+| Device name | `BEAM_` plus six hex digits, for example `BEAM_9023E0` | Confirmed |
+| Advertised service UUIDs | None seen in the scan | Confirmed |
+| Manufacturer data | None seen in the scan | Confirmed |
+
+## Connection
+
+- **MTU:** 247 bytes on macOS, so each write can carry up to 244 bytes of
+  data. Confirmed.
+- **One connection at a time:** Close LightBlue and the BEAM app first. Guess.
+- **Reading `38bb0009` disconnects the button.** The first explorer run on
+  2026-12-03 lost the connection on that read, and every read after it
+  failed. Both tools skip or warn about it. Confirmed once.
 
 ## GATT services and characteristics
 
-Fill this in from `tools/beam_explore.py` output.
+From the first explorer run on 2026-12-03. Values are as read then. "Short
+name" is the name `tools/beam_char.py` accepts. Every purpose is a **guess**
+until it's tested.
 
-| Service UUID | Characteristic UUID | Properties | Purpose | Status |
+Multi-byte values appear to be little-endian, because several decode to
+sensible numbers that way.
+
+### Service A: `72530000-742a-4d46-b9da-685278cf4f1a`
+
+Probably the main control service. It holds the only fast-write
+characteristic in the custom services besides `5cee0002`, and the only
+notifying characteristic besides `5cee0001` and `40310002`.
+
+| Short name | Properties | Value read | Decoded | Possible purpose |
 | --- | --- | --- | --- | --- |
-| | | | | |
+| a0001 | read, write | `a6 69 02 00 00 00 00 00` | 158118 | Storage used or free, in bytes |
+| a0002 | read, write | `46` | 70 | Brightness, in percent |
+| a0003 | read, write | `00` | 0 | Mode or flag |
+| a0005 | read, write | `2c 01` | 300 | Timeout in seconds (5 minutes), such as screen off |
+| a0006 | read | `26` | 38 | Not battery percent: the screen showed 100% on USB power at the time. Possibly temperature in °C |
+| a0007 | read, write | `a4 e9 9f 60` | 2021-05-15 15:32:52 UTC | Clock or last time set |
+| a0008 | read, notify | `00 00 00 00 19 00 00 00` | 0, 25 | Status or transfer progress |
+| a0009 | write | | | Command |
+| a000a | read, write | `39` | 57 | Unknown |
+| a000b | read, write | `00 00` | 0 | Unknown |
+| a000c | read, write | `00 00` | 0 | Unknown |
+| a000e | write | | | Command |
+| a000d | write, write without response | | | Bulk data, likely image chunks |
+
+### Service B: `5e820000-db47-421a-99df-ce241f539bb9`
+
+| Short name | Properties | Value read | Possible purpose |
+| --- | --- | --- | --- |
+| b0001 | read | `4a` (74) | Unknown |
+| b0002 | write | | Unknown |
+| b0003 | read | `ff ff ff ff ff ff ff ff` | Unset value |
+| b0004 | write | | Unknown |
+| b0005 | write | | Unknown |
+| b0006 | read, write | `00 00 00 00 00 00 00 00` | Unknown |
+
+### Service C: `38bb0000-064f-4251-9929-f00f49b22d1b`
+
+| Short name | Properties | Value read | Possible purpose |
+| --- | --- | --- | --- |
+| c0001 | read | `fe` (254) | Unknown |
+| c0002 | write | | Unknown |
+| c0003 | read, write | `ff ff ff ff ff ff ff ff` | Unset value |
+| c0004 | write | | Unknown |
+| c0005 | read | `00` | Unknown |
+| c0006 | write | | Unknown |
+| c0007 | read, write | `ff ff ff ff ff ff ff ff` | Unset value |
+| c0008 | read, write | `0a 00` (10) | Unknown |
+| c0009 | read, write | Read failed and disconnected | Don't read |
+
+Services B and C share a pattern: read characteristics alternate with
+write-only ones, and unset values read as all `ff`. They might be settings
+stores, such as the SOS contact or slideshow settings.
+
+### Service D: `99ce0000-4d11-4477-b0fc-cf126889724c`
+
+Values not read yet.
+
+| Short name | Properties |
+| --- | --- |
+| d0001 | read |
+| d0002 | write |
+| d0003 | read, write |
+| d0004 | write |
+| d0005 | read, write |
+| d0006 | write |
+| d0007 | read, write |
+
+### Service E: `5cee0000-f17a-43c4-b4c6-1771fca1bc8f`
+
+Values not read yet. The layout (a notify-and-write control characteristic
+plus a fast-write data characteristic) is typical for a file-transfer or
+firmware-update channel. **Don't write to this service** until you know which
+one it is, because a bad firmware write could break the button.
+
+| Short name | Properties | Possible purpose |
+| --- | --- | --- |
+| e0001 | write, notify | Control and acknowledgments |
+| e0002 | write without response | Bulk data |
+| e0003 | read | Status or version |
+
+### Service F: `40310000-2a7c-466f-bda2-fa0b0efd3786`
+
+Values not read yet.
+
+| Short name | Properties |
+| --- | --- |
+| f0001 | write |
+| f0002 | read, notify |
+| f0003 | read, write |
+
+### Standard services
+
+Values not read yet.
+
+| Service | Characteristic | Short name |
+| --- | --- | --- |
+| Device Information (`180a`) | Manufacturer Name String | 2a29 |
+| Device Information (`180a`) | Serial Number String | 2a25 |
+| Device Information (`180a`) | Hardware Revision String | 2a27 |
+| Device Information (`180a`) | Firmware Revision String | 2a26 |
+| Battery Service (`180f`) | Battery Level | 2a19 |
 
 ## Image transfer
 
-Unknown. Questions to answer:
+Unknown. The two candidates for image data are `a000d` and `e0002`, the
+only characteristics that accept writes without a response. Questions to
+answer:
 
 - Which characteristic receives image data?
 - Is there a command to start or end a transfer?
