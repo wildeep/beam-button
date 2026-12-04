@@ -333,6 +333,17 @@ config dump).
 - **Reading `38bb0009` disconnects the button.** The first explorer run on
   2026-12-03 lost the connection on that read, and every read after it
   failed. Both tools skip or warn about it. Confirmed once.
+- **The button accepts connections while the display is off.** Confirmed
+  2026-12-03 on USB power: with the display turned off by a power hold,
+  reads of a0006, a0008, and 2a19 worked right after the display went off
+  (1.6 s in all) and again 60 seconds later (2.4 s). With the display on,
+  the same reads took 3.9 s. Connecting doesn't turn the display on.
+- **One scan missed the button.** Earlier the same day, after the display
+  had been off for 60 seconds, a 10-second scan didn't find the button.
+  Nothing else was connected. Unexplained. Guess: the button advertises
+  more slowly after a long time without a connection (the firmware has an
+  `idle advertising` message), and the earlier attempt came after a long
+  gap. Use `beam_char.py --scan SECONDS` to scan for longer.
 
 ## GATT services and characteristics
 

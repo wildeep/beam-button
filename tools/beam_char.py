@@ -20,6 +20,7 @@ Examples:
     python3 tools/beam_char.py write a0002 20          # hex bytes
     python3 tools/beam_char.py poll a0006 a0007 --every 5
     python3 tools/beam_char.py watch a0008             # print notifications
+    python3 tools/beam_char.py --scan 60 read a0006    # scan up to 60 s
 
 Writes can change the button's state. Read a value first so you can restore it.
 """
@@ -28,6 +29,7 @@ import argparse
 import asyncio
 import struct
 import sys
+import time
 from datetime import datetime, timezone
 
 from bleak import BleakClient, BleakScanner
@@ -69,19 +71,24 @@ def describe(data: bytes) -> str:
     return "  ".join(parts)
 
 
-async def find_button():
+async def find_button(seconds: float = 10):
+    start = time.monotonic()
     device = await BleakScanner.find_device_by_filter(
         lambda d, adv: (d.name or adv.local_name or "").upper().startswith("BEAM"),
-        timeout=10,
+        timeout=seconds,
     )
     if device is None:
-        sys.exit("No BEAM button found. Close other apps connected to it and retry.")
+        sys.exit(f"No BEAM button found in {seconds:g} s. "
+                 "Close other apps connected to it and retry.")
+    print(f"Found {device.name} after {time.monotonic() - start:.1f} s of scanning")
     return device
 
 
 async def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--scan", type=float, default=10, metavar="SECONDS",
+                        help="how long to scan for the button (default 10)")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_read = sub.add_parser("read")
     p_read.add_argument("chars", nargs="+")
@@ -96,7 +103,7 @@ async def main():
     p_watch.add_argument("chars", nargs="+")
     args = parser.parse_args()
 
-    device = await find_button()
+    device = await find_button(args.scan)
     print(f"Connected to {device.name}")
     async with BleakClient(device, timeout=20) as client:
         if args.cmd == "read":
