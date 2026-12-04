@@ -21,12 +21,16 @@ the STM32F469 application processor exposing a USB serial port (CDC ACM),
 which macOS names `/dev/cu.usbmodem*`. Confirmed 2026-12-03. A charge-only
 cable shows nothing.
 
-What the serial port accepts is unknown. Use `tools/beam_serial.py`.
+The IDs are ST's defaults for its Virtual COM Port example code, so the
+firmware probably uses ST's USB library unchanged. What the serial port
+accepts is unknown. Use `tools/beam_serial.py`.
 
 | Field | Value | Status |
 | --- | --- | --- |
-| USB Vendor ID | TBD (STMicroelectronics is `0x0483`) | |
-| USB Product ID | TBD | |
+| USB Vendor ID | `0x0483` (STMicroelectronics) | Confirmed |
+| USB Product ID | `0x5740` (ST's stock Virtual COM Port example) | Confirmed |
+| USB product version | `0x0200` | Confirmed |
+| Manufacturer string | `STMicroelectronics` | Confirmed |
 | Serial port output on connect | TBD | |
 
 ## Advertising
