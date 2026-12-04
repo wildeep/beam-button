@@ -3,7 +3,8 @@
 and descriptor it exposes, including any readable values.
 
 Usage:
-    pip3 install bleak
+    python3 -m venv .venv && source .venv/bin/activate
+    pip install -r requirements.txt
     python3 tools/beam_explore.py              # scan, pick the device, dump it
     python3 tools/beam_explore.py --all        # list every nearby BLE device in the scan
 

@@ -33,13 +33,19 @@ The protocol isn't known yet.
 
 ## Get started
 
-1. Clone the repository, and then install the dependencies:
+1. Clone the repository, create a virtual environment, and then install the
+   dependencies:
 
    ```bash
    git clone https://github.com/wildeep/beam-button.git
    cd beam-button
-   pip3 install -r requirements.txt
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
    ```
+
+   Each time you open a new Terminal window for this project, run
+   `source .venv/bin/activate` again.
 
 2. Close any app that's connected to the button, such as LightBlue or the BEAM
    app. The button accepts only one connection at a time.
