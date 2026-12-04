@@ -174,6 +174,31 @@ secondsTIlNextExpression (2 bytes), and then `0x39` (57), which matches
 a000a. So a000a is a stored setting the dump doesn't name. The last nonzero
 bytes are the configId.
 
+### Desktop app and USB commands
+
+BEAM's [firmware page](https://www.beamauthentic.com/firmware) offers a
+desktop app that upgrades the firmware over USB. The Mac version,
+`MAC-Beam-1.0.95.zip` (10,790,964 bytes, SHA-256
+`cd92a26d93a1f7ab5a653bf411f956c4d19f9b48d56b63a231732e7e0a000700`), was
+downloaded on 2026-12-03 and inspected without running it. Confirmed from
+its contents:
+
+- It's a Qt app with a bundled `dfu-util`, the standard USB firmware-update
+  tool, called with the address `0x08004000:leave`. So the button probably
+  has its own bootloader in the first 16 KB of flash and the main firmware
+  starts at `0x08004000`. Guess.
+- **The firmware isn't in the app.** The app downloads a `.dfu` file from
+  BEAM's API (`api.beamauthentic.com`) or asks for one. On 2026-12-03 the API
+  didn't respond and `business.beamauthentic.com/settings` returned 404, so
+  the official way to get the firmware is gone.
+- **The app has a USB command set** separate from the factory menu. Its
+  command names include transfer, next part, end transfer, cancel upload,
+  delete, erase content, clean up, activate, free slots, read images, read
+  GIFs, read slideshow, read log, read battery, brightness, dim level,
+  charging display, firmware version, MAC address, serial numbers, and open
+  DFU. How they're encoded is unknown; the app's code would show it.
+  `CleanUp` might be what clears orphaned slots. Guess.
+
 ## Advertising
 
 | Field | Value | Status |
