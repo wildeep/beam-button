@@ -16,11 +16,12 @@ The button is a real, irreplaceable device connected to this Mac. Two ways in:
   and `tools/beam_char.py`. `tools/beam_upload.py` uploads images; it only
   prints its plan unless given `--send`. Only one connection at a time.
 
-  The Bluetooth tools only work from the macOS Terminal app. Run from
-  Claude's shell or its Terminal panel, Python crashes with SIGABRT (exit
-  code 134): macOS counts the Claude app as responsible, and the Claude app
-  doesn't declare Bluetooth use. Ask the user to run Bluetooth commands in
-  Terminal and paste the output. Serial tools work from Claude's shell.
+  Claude's own shell can't use Bluetooth: Python crashes with SIGABRT
+  (exit code 134) because macOS blocks it. Bluetooth tools work from the
+  macOS Terminal app, and from the Claude app's Terminal panel or `!`
+  commands once the user approves the macOS Bluetooth prompt for the
+  Claude app. Ask the user to run Bluetooth commands and paste the output.
+  Serial tools work from Claude's shell.
 
 Activate the virtual environment before running tools:
 `source .venv/bin/activate`.

@@ -303,7 +303,8 @@ App name: `PANIC_BUTTON_SERVICE`.
 ## Image transfer
 
 Everything in this section comes from the official Android app's code,
-version 1.8.5. None of it has been tested on the button yet.
+version 1.8.5. The single image sequence is **confirmed on the button**
+(2026-12-03, see [First upload](#first-upload)). The GIF sequence is untested.
 
 ### Image format
 
@@ -370,13 +371,33 @@ message.
 6. After the last frame, write `05 03` (end GIF).
 7. Write a0007 and a0001 as for a single image.
 
+### First upload
+
+On 2026-12-03, `tools/beam_upload.py` sent a 44,199-byte JPEG (11 segments)
+as a single image with content ID `0xb36c0ae0`. It took 21 seconds.
+Confirmed:
+
+- No pairing was needed. The writes worked on an unpaired connection.
+- The button sent a notification of `00` on e0001 after each control
+  message (request, start, start segment, end segment, verify). That's
+  probably an acknowledgment. No notification arrived within a second after
+  `05` (end transfer).
+- Afterward, factory menu options 14 and 15 showed the image stored in slot
+  125 with `uniqueID = e00a6cb3…`, `numImages` up from 74 to 75,
+  `numFreeSlots` down from 38 to 37, and the active entity changed to
+  `SFFS_IMAGE_TYPE`.
+- Before the upload, a0001 read `0x0269a9`, GIF clip 3, which matched the
+  active clip. So a0001 reports the content on screen.
+
+The photo then appeared on the display. Confirmed.
+
 ### Upload tool
 
 `tools/beam_upload.py` implements both sequences. By default it only prints
 the messages it would write. It differs from the app in one way: it skips
 the app's content sync (comparing a0007 with the app's saved value and
 re-reading the content list) and only checks the free slot count. Not yet
-tested on the button.
+tested with a GIF.
 
 ### CRC
 
@@ -395,8 +416,7 @@ the upload tool's implementation.
 ### Pairing
 
 The app can pair with the button and accepts the pairing request
-automatically. Reads work without pairing. Whether writes need it is
-unknown.
+automatically. Neither reads nor uploads need pairing. Confirmed 2026-12-03.
 
 ### Source of the app names
 
