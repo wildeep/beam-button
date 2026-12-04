@@ -15,6 +15,12 @@ communicates over Bluetooth Low Energy (BLE). Mark each entry as **confirmed**
   official app also used a side button for its SOS feature.
 - **Other hardware:** Ambient light sensor, battery rated for about 24
   hours.
+- **Button controls, from BEAM's FAQ:** Hold power for 5 seconds to turn
+  on or off, or 30 seconds if that doesn't work. Click power once to show the
+  battery level. Click the function button (3 o'clock) once for the next
+  image and twice for the previous one. Hold it for 5 seconds to switch
+  between single image and slideshow mode. The FAQ gives no button for
+  waking the display: dimming and turning off are timers set in the app.
 
 ## USB
 
@@ -525,3 +531,4 @@ in this repository.
 - [Nordic Semiconductor: BEAM Smart Button announcement (2018)](https://www.nordicsemi.com/Nordic-news/2018/02/BEAM-Smart-Button)
 - [ABI Research teardown of the BEAM Smart Button (EP&T)](https://www.ept.ca/features/teardown-reveals-beam-smart-button-packs-it-all-in/)
 - [BEAM Authentic app on the App Store](https://apps.apple.com/us/app/beam-authentic/id1213915827)
+- [BEAM Authentic FAQ](https://www.beamauthentic.com/faq)
