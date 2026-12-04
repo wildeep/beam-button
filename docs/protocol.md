@@ -10,8 +10,11 @@ communicates over Bluetooth Low Energy (BLE). Mark each entry as **confirmed**
   64 KB RAM). Confirmed by Nordic Semiconductor's 2018 announcement.
 - **Display:** 1.4-inch round AMOLED, 400×400 pixels, 24-bit color.
 - **Content types:** Static images, slideshows, and animated GIFs.
-- **Other hardware:** Side button (used for an SOS feature in the official
-  app), ambient light sensor, battery rated for about 24 hours.
+- **Buttons:** Two, confirmed by the owner. The one at the 10 o'clock
+  position is power. The one at 3 o'clock advances to the next picture. The
+  official app also used a side button for its SOS feature.
+- **Other hardware:** Ambient light sensor, battery rated for about 24
+  hours.
 
 ## USB
 
