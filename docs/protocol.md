@@ -488,6 +488,17 @@ near zero. The display stayed off after the restart. The restart didn't
 clear the orphaned slots: all 31 slots of `0x010f6f` remained, and only
 slots 126 and 127 were `NONE`.
 
+**Recovering a dark display.** After that restart, the processor ran
+normally on USB power (uptime counting, serial menu working, settings
+intact), but the display stayed dark. Holding power for 5 or 10 seconds
+and pressing the function button did nothing, and nothing was printed over
+USB. Factory menu option 5 ran but the display stayed dark, so the display
+wasn't powered. What worked, 2026-12-03: unplug USB, hold power for 5
+seconds, then for 30 seconds, then plug USB back in. The button started up
+again (uptime near zero) and showed a photo within 5 seconds. Which step
+mattered is unknown. Guess: the long hold while on USB left the button in a
+charging-only state with the display unpowered.
+
 ### Upload tool
 
 `tools/beam_upload.py` implements both sequences. By default it only prints
