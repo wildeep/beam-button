@@ -355,7 +355,9 @@ config dump).
   500 ms for 180 seconds. After that the button stops advertising (the
   firmware logs `idle advertising` and calls `sleep_mode_enter`).
   Advertising probably restarts after a disconnect and after a power press.
-  Matches the tests above; the exact 6-minute limit isn't tested yet.
+  Matches the tests above. Confirmed 2026-12-04: 5 minutes after a power
+  press, inside the slow-advertising window, a scan found the button in
+  1.8 s. A test just past 6 minutes would pin the limit down.
 
 ## GATT services and characteristics
 

@@ -179,17 +179,17 @@ async def run(args):
         elif args.cmd == "poll":
             print("Press Ctrl+C to stop.")
             while True:
-                stamp = datetime.now().strftime("%H:%M:%S")
+                now = datetime.now().strftime("%H:%M:%S")
                 for name in args.chars:
                     data = bytes(await client.read_gatt_char(resolve(name)))
-                    print(f"{stamp} {name}: {describe(data)}")
+                    print(f"{now} {name}: {describe(data)}")
                 await asyncio.sleep(args.every)
 
         elif args.cmd == "watch":
             for name in args.chars:
                 def handler(_, data, name=name):
-                    stamp = datetime.now().strftime("%H:%M:%S.%f")[:-3]
-                    print(f"{stamp} {name} notify: {describe(bytes(data))}")
+                    now = datetime.now().strftime("%H:%M:%S.%f")[:-3]
+                    print(f"{now} {name} notify: {describe(bytes(data))}")
                 await client.start_notify(resolve(name), handler)
             print("Watching for notifications. Press Ctrl+C to stop.")
             while True:
