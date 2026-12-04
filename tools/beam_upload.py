@@ -76,9 +76,19 @@ def stm32_crc32(data: bytes) -> int:
     return crc
 
 
+def flatten(frame: Image.Image) -> Image.Image:
+    """RGB, with any transparency drawn over a black background."""
+    if frame.mode in ("RGBA", "LA", "P", "PA") and (
+            frame.mode != "P" or "transparency" in frame.info):
+        rgba = frame.convert("RGBA")
+        background = Image.new("RGBA", rgba.size, (0, 0, 0, 255))
+        return Image.alpha_composite(background, rgba).convert("RGB")
+    return frame.convert("RGB")
+
+
 def to_jpeg(frame: Image.Image, quality: int) -> bytes:
     """Square-crop to 400x400, rotate 180 degrees, encode as baseline JPEG."""
-    img = ImageOps.fit(frame.convert("RGB"), (SIZE, SIZE), Image.LANCZOS)
+    img = ImageOps.fit(flatten(frame), (SIZE, SIZE), Image.LANCZOS)
     img = img.rotate(180)
     out = io.BytesIO()
     img.save(out, "JPEG", quality=quality)
@@ -89,8 +99,10 @@ def load_frames(path: str):
     """Return (is_gif, [(jpeg_bytes, duration_ms), ...])."""
     src = Image.open(path)
     count = getattr(src, "n_frames", 1)
-    if count == 1:
-        return False, [(to_jpeg(src, 85), 0)]
+    # A JPEG can hold extra pictures (MPO), such as a depth map. Use the main one.
+    if count == 1 or src.format in ("JPEG", "MPO"):
+        # Phones often store photos unrotated plus an orientation tag.
+        return False, [(to_jpeg(ImageOps.exif_transpose(src), 85), 0)]
     if count > MAX_GIF_FRAMES:
         sys.exit(f"{count} frames; the button holds at most {MAX_GIF_FRAMES} per clip.")
     # The iterator reuses one image object, so encode each frame as it comes.
@@ -212,7 +224,7 @@ async def send(steps, is_gif, slots_needed):
 
     device = await BleakScanner.find_device_by_filter(
         lambda d, adv: (d.name or adv.local_name or "").upper().startswith("BEAM"),
-        timeout=10)
+        timeout=20)
     if device is None:
         sys.exit("No BEAM button found. Close other apps connected to it and retry.")
     print(f"Connected to {device.name}")
