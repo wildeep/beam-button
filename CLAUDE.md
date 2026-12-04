@@ -1,0 +1,51 @@
+# beam-button
+
+Reverse-engineering a BEAM Authentic Smart Button so a Mac app can send it
+images without the official app, which no longer works. Read
+`docs/protocol.md` first: it holds everything learned so far. Update it
+whenever you confirm or rule out something, and mark each entry as
+confirmed or a guess.
+
+## Hardware access
+
+The button is a real, irreplaceable device connected to this Mac. Two ways in:
+
+- **USB serial** (needs a data cable): STM32F469, `/dev/cu.usbmodem*`. Use
+  `tools/beam_serial.py`. Sending `help` prints a factory test menu.
+- **Bluetooth LE**: nRF52832, name `BEAM_xxxxxx`. Use `tools/beam_explore.py`
+  and `tools/beam_char.py`. Only one connection at a time.
+
+Activate the virtual environment before running tools:
+`source .venv/bin/activate`.
+
+## Safety rules
+
+Never do these without the user's explicit approval in the current session:
+
+- Factory menu options **1** (Enter MAC Address), **11** (Enter DSN), **12**
+  (Enter PSN): overwrite identity data.
+- Factory menu option **7** (Erase User Images).
+- Factory menu option **8** (Transition to DFU Mode): firmware-update mode,
+  exit method unknown.
+- Any write to Bluetooth service `5cee0000-f17a-43c4-b4c6-1771fca1bc8f`:
+  possibly the firmware-update channel.
+- Any Bluetooth write before reading and recording the current value, so it
+  can be restored.
+
+Also:
+
+- Don't read Bluetooth characteristic `38bb0009`. Reading it disconnects the
+  button.
+- The factory menu might read one keystroke at a time. If it does, sending
+  `16` triggers option 1 first. Confirm how input is read before using any
+  two-digit option.
+- Prefer read-only experiments. When unsure whether something is
+  read-only, ask.
+
+## Conventions
+
+- Python 3 with `bleak` and `pyserial` (see `requirements.txt`).
+- Local output files (`beam_report.txt`, `serial_log.txt`) are gitignored.
+  Copy findings into `docs/protocol.md` instead, without device serial
+  numbers.
+- Commit findings and tool changes in small commits with clear messages.
