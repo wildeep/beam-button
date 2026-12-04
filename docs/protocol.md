@@ -120,10 +120,9 @@ a `Valid` flag, and a type:
 | 16–124 | `IMAGE` or `IMAGE GIFCLIP` | User content |
 | 125–127 | `NONE` | `Valid = 0`, `uniqueID` all `ff`: empty |
 
-**One frame per slot (guess):** Each GIF frame takes a whole slot. A raw
-400×400 frame at 24-bit color is 480,000 bytes, which fits in 512 KB, so the
-button probably stores decoded raw frames rather than GIF files. If so, the
-Mac app might have to decode GIFs and send raw pixels.
+**One frame per slot (confirmed):** Each GIF frame takes a whole slot. The
+app sends each frame as a JPEG file (see [Image format](#image-format)).
+Whether the button stores the JPEG or decodes it first is unknown.
 
 **Entity manager (confirmed):** The database (`dbVersion = 4`) tracks:
 
@@ -184,135 +183,221 @@ bytes are the configId.
 
 ## GATT services and characteristics
 
-From the first explorer run on 2026-12-03. Values are as read then. "Short
-name" is the name `tools/beam_char.py` accepts. Every purpose is a **guess**
-until it's tested.
+Values were read on 2026-12-03. "Short name" is the name `tools/beam_char.py`
+accepts. "App name" is the constant name in the official Android app, version
+1.8.5 (see [Source of the app names](#source-of-the-app-names)). An app name
+is confirmed from the app's code, but how the button reacts to a write is
+untested unless the row says otherwise.
 
-Multi-byte values appear to be little-endian, because several decode to
-sensible numbers that way.
+All multi-byte numbers are little-endian. Confirmed from the app's code.
 
-### Service A: `72530000-742a-4d46-b9da-685278cf4f1a`
+### Dangerous writes
 
-Probably the main control service. It holds the only fast-write
-characteristic in the custom services besides `5cee0002`, and the only
-notifying characteristic besides `5cee0001` and `40310002`.
+The app uses these writes to delete data. **Never send them** without the
+user's explicit approval:
 
-| Short name | Properties | Value read | Decoded | Possible purpose |
+| Characteristic | Value | Effect in the app |
+| --- | --- | --- |
+| a0002 (`BRIGHTNESS`) | `de` | **Erases the button** (`eraseDevice`). A brightness write of 222 is the erase command, so check every brightness value before writing it |
+| a0009 (`BOND_RESET`) | `bd` | Resets Bluetooth pairing |
+| b0004 (`REMOVE_BEAM`) | Content ID | Deletes an image |
+| c0004 (`SLIDE_REMOVE`) | Content ID | Deletes a slideshow |
+| d0004 (`DELETE_GIF`) | Content ID | Deletes a GIF clip |
+
+### Service A: `72530000-742a-4d46-b9da-685278cf4f1a` (settings)
+
+App name: `BEAM_SETTINGS`.
+
+| Short name | Properties | Value read | App name | Notes |
 | --- | --- | --- | --- | --- |
-| a0001 | read, write | `a6 69 02 00 00 00 00 00` | 158118 (`0x0269a6`) | Probably the unique ID of the content on screen. Read again later in the evening of 2026-12-03, it was `0x0269a8`, which is GIF clip 0, the active entity in the entity manager dump. The earlier value is clip 1's ID. Not storage size. Guess |
-| a0002 | read, write | `46` | 70 | Brightness, in percent |
-| a0003 | read, write | `00` | 0 | Mode or flag |
-| a0005 | read, write | `2c 01` | 300 | Timeout in seconds (5 minutes), such as screen off |
-| a0006 | read | `26` | 38 | Not battery percent: the screen showed 100% on USB power at the time. Possibly temperature in °C |
-| a0007 | read, write | `a4 e9 9f 60` | 2021-05-15 15:32:52 UTC | `configId` from the config dump (confirmed match). Probably the time settings were last saved |
-| a0008 | read, notify | `00 00 00 00 19 00 00 00` | 0, 25 | Status or transfer progress |
-| a0009 | write | | | Command |
-| a000a | read, write | `39` | 57 | Stored config setting after secondsTIlNextExpression, unnamed in the dump (confirmed match) |
-| a000b | read, write | `00 00` | 0 | Unknown |
-| a000c | read, write | `00 00` | 0 | Unknown |
-| a000e | write | | | Command |
-| a000d | write, write without response | | | Bulk data, likely image chunks |
+| a0001 | read, write | `a8 69 02 00 00 00 00 00` | `ACTIVATE_ENTITY` | Write a content ID (8 bytes) to show that content. Reads back the ID on screen: `0x0269a8` is GIF clip 0, the active entity |
+| a0002 | read, write | `46` (70) | `BRIGHTNESS` | Brightness. Matches the config dump. **`de` erases the button** |
+| a0003 | read, write | `00` | `AUTO_ADJUST` | Matches `autoAdjust` in the config dump |
+| a0004 | not seen | | `EXPRESSION_INTERVAL` | Not in the first survey |
+| a0005 | read, write | `2c 01` (300) | `IDLE_SECONDS` | Matches the config dump |
+| a0006 | read | `26` (38) | `FREE_SPACE` | Free slots. Matches `numFreeSlots = 38` in the entity manager dump. Not temperature |
+| a0007 | read, write | `a4 e9 9f 60` | `CONFIG_ID` | After each upload, the app writes the current Unix time here. So `2021-05-15 15:32:52 UTC` is probably the time of the last upload from the app. Also named `SLIDE_SHOW_SET_MODE` in the app |
+| a0008 | read, notify | `00 00 00 00 19 00 00 00` | `ACTIVE_ID` | Not used in the transfer code |
+| a0009 | write | | `BOND_RESET` | **`bd` resets pairing** |
+| a000a | read, write | `39` (57) | `BUTTON_DIM_LEVEL` | Matches the unnamed config byte |
+| a000b | read, write | `00 00` | `AUTO_DIM` | |
+| a000c | read, write | `00 00` | `AUTO_OFF` | |
+| a000d | write, write without response | | None | The app doesn't use it. Not the image channel |
+| a000e | write | | `PANIC_ENABLE` | SOS feature |
 
-### Service B: `5e820000-db47-421a-99df-ce241f539bb9`
+### Service B: `5e820000-db47-421a-99df-ce241f539bb9` (images)
 
-| Short name | Properties | Value read | Possible purpose |
+App name: `STATIC_SERVICE`.
+
+| Short name | Properties | Value read | App name | Notes |
+| --- | --- | --- | --- | --- |
+| b0001 | read | `4a` (74) | `BEAMS_COUNT` | Number of images. Matches `numImages` |
+| b0002 | write | | `BEAM_INDEX` | Write an index (1 byte) to choose which image `b0003` reports |
+| b0003 | read | `ff` × 8 | `BEAM_ID_AT_INDEX` | Content ID of the image at the chosen index |
+| b0004 | write | | `REMOVE_BEAM` | **Deletes an image** |
+| b0005 | write | | None | Not used by the app |
+| b0006 | read, write | `00` × 8 | None | Not used by the app |
+
+### Service C: `38bb0000-064f-4251-9929-f00f49b22d1b` (slideshows)
+
+App name: `SLIDE_SHOW_SERVICE`.
+
+| Short name | Properties | Value read | App name | Notes |
+| --- | --- | --- | --- | --- |
+| c0001 | read | `fe` (-2) | `SLIDE_SHOW_INSTANCES` | Number of slideshows. Matches `numSlideShowEntities` |
+| c0002 | write | | `SLIDE_SHOW_INSTANCES_IDLE` | |
+| c0003 | read, write | `ff` × 8 | `SLIDE_SHOW_UNIQUE_ID` | |
+| c0004 | write | | `SLIDE_REMOVE` | **Deletes a slideshow** |
+| c0005 | read | `00` | None | Not used by the app |
+| c0006 | write | | `SLIDE_SHOW_IMAGE_INDEX` | |
+| c0007 | read, write | `ff` × 8 | `SLIDE_SHOW_IMAGE_ID` | The app's UUID string for it has a typo (a leading `6`), so the app probably never reached it |
+| c0008 | read, write | `0a 00` (10) | `SLIDE_SHOW_EXPRESION_INTERVAL` | Seconds per slide. The app never sets less than 10 |
+| c0009 | read, write | Reading disconnects | `SLIDE_SHOW_CHARGING_BEAM` | Content ID shown while charging. **Don't read** |
+
+### Service D: `99ce0000-4d11-4477-b0fc-cf126889724c` (GIF clips)
+
+App name: `GIF_SERVICE`.
+
+| Short name | Properties | Value read | App name | Notes |
+| --- | --- | --- | --- | --- |
+| d0001 | read | `06` (6) | `GIF_COUNT` | Matches `numGifClipEntities` |
+| d0002 | write | | `GIF_INSTANCE_INDEX` | |
+| d0003 | read, write | `1a 6d 02 00 00 00 00 00` | `GIF_ID` | Content ID. Written before a GIF upload. Read back as clip 6's ID |
+| d0004 | write | | `DELETE_GIF` | **Deletes a GIF clip** |
+| d0005 | read, write | `0d` (13) | `FRAME_COUNT` | Written before a GIF upload. Read back as clip 6's frame count |
+| d0006 | write | | None | Not used by the app |
+| d0007 | read, write | `ff` × 8 | None | Not used by the app |
+
+### Service E: `5cee0000-f17a-43c4-b4c6-1771fca1bc8f` (data transfer)
+
+App name: `DATA_TRANSFER_SERVICE`. This is the image upload channel, not
+firmware update. Confirmed from the app's code. See
+[Image transfer](#image-transfer).
+
+| Short name | Properties | Value read | App name | Notes |
+| --- | --- | --- | --- | --- |
+| e0001 | write, notify | | `DATA_CONTROL` | Transfer commands. The app turns on notifications before a transfer but never reads them |
+| e0002 | write without response | | `DATA_TRANSFER` | File data, in 20-byte chunks |
+| e0003 | read | `00 10 00 00` (4096) | `SEGMENT_SIZE` | Bytes per segment |
+
+### Service F: `40310000-2a7c-466f-bda2-fa0b0efd3786` (SOS)
+
+App name: `PANIC_BUTTON_SERVICE`.
+
+| Short name | Properties | Value read | App name |
 | --- | --- | --- | --- |
-| b0001 | read | `4a` (74) | Number of images: matches `numImages = 74` in the entity manager dump |
-| b0002 | write | | Unknown |
-| b0003 | read | `ff ff ff ff ff ff ff ff` | Unset value |
-| b0004 | write | | Unknown |
-| b0005 | write | | Unknown |
-| b0006 | read, write | `00 00 00 00 00 00 00 00` | Unknown |
-
-### Service C: `38bb0000-064f-4251-9929-f00f49b22d1b`
-
-| Short name | Properties | Value read | Possible purpose |
-| --- | --- | --- | --- |
-| c0001 | read | `fe` (254, or -2 as a signed byte) | Number of slideshows: matches `numSlideShowEntities = -2` in the entity manager dump |
-| c0002 | write | | Unknown |
-| c0003 | read, write | `ff ff ff ff ff ff ff ff` | Unset value |
-| c0004 | write | | Unknown |
-| c0005 | read | `00` | Unknown |
-| c0006 | write | | Unknown |
-| c0007 | read, write | `ff ff ff ff ff ff ff ff` | Unset value |
-| c0008 | read, write | `0a 00` (10) | Unknown |
-| c0009 | read, write | Read failed and disconnected | Don't read |
-
-Services B, C, and D share a pattern: read characteristics alternate with
-write-only ones, and unset values read as all `ff`. Their first
-characteristics match counts in the factory menu's entity manager dump
-(option 15), so each service probably manages one kind of content:
-
-| Service | Content | Evidence |
-| --- | --- | --- |
-| B (`5e82…`) | Images | b0001 = 74 = `numImages` |
-| C (`38bb…`) | Slideshows | c0001 = -2 = `numSlideShowEntities` |
-| D (`99ce…`) | GIF clips | d0001 = 6 = `numGifClipEntities`; d0003 and d0005 match clip 6 |
-
-The value matches are confirmed (read 2026-12-03). What each service does
-with them is a guess. The write-only characteristics might be commands, such
-as create, select, or delete. Don't write to them until you know which.
-
-### Service D: `99ce0000-4d11-4477-b0fc-cf126889724c`
-
-Probably GIF clips. Values read 2026-12-03.
-
-| Short name | Properties | Value read | Possible purpose |
-| --- | --- | --- | --- |
-| d0001 | read | `06` (6) | Number of GIF clips: matches `numGifClipEntities = 6` |
-| d0002 | write | | Unknown. Possibly a command |
-| d0003 | read, write | `1a 6d 02 00 00 00 00 00` (`0x026d1a`) | Unique ID of GIF clip 6, the working clip (`workingGifClipInstance = 6`) |
-| d0004 | write | | Unknown. Possibly a command |
-| d0005 | read, write | `0d` (13) | Frame count of GIF clip 6: matches its `numImages = 13` |
-| d0006 | write | | Unknown. Possibly a command |
-| d0007 | read, write | `ff ff ff ff ff ff ff ff` | Unset value |
-
-### Service E: `5cee0000-f17a-43c4-b4c6-1771fca1bc8f`
-
-The layout (a notify-and-write control characteristic
-plus a fast-write data characteristic) is typical for a file-transfer or
-firmware-update channel. **Don't write to this service** until you know which
-one it is, because a bad firmware write could break the button.
-
-| Short name | Properties | Possible purpose |
-| --- | --- | --- |
-| e0001 | write, notify | Control and acknowledgments |
-| e0002 | write without response | Bulk data |
-| e0003 | read | Read `00 10 00 00` (4096) on 2026-12-03. Possibly a block or buffer size in bytes |
-
-### Service F: `40310000-2a7c-466f-bda2-fa0b0efd3786`
-
-Values read 2026-12-03. Purpose unknown.
-
-| Short name | Properties | Value read |
-| --- | --- | --- |
-| f0001 | write | |
-| f0002 | read, notify | `00` |
-| f0003 | read, write | `01` |
+| f0001 | write | | `PANIC_DELIVERED` |
+| f0002 | read, notify | `00` | `PANIC_ACTIVATE` |
+| f0003 | read, write | `01` | `PANIC_FLASHING` |
 
 ### Standard services
-
-Values read 2026-12-03.
 
 | Service | Characteristic | Short name | Value read |
 | --- | --- | --- | --- |
 | Device Information (`180a`) | Manufacturer Name String | 2a29 | `BeamAuthentic` |
 | Device Information (`180a`) | Serial Number String | 2a25 | Not read. Likely a serial number |
-| Device Information (`180a`) | Hardware Revision String | 2a27 | The Plant Serial Number (PSN) from the config dump, not a revision. Value not recorded |
-| Device Information (`180a`) | Firmware Revision String | 2a26 | `1.5.88`: the same as the STM32 firmware version from factory menu option 6 |
+| Device Information (`180a`) | Hardware Revision String | 2a27 | The Plant Serial Number (PSN). The app calls it `SERIAL_NUMBER`. Value not recorded |
+| Device Information (`180a`) | Firmware Revision String | 2a26 | `1.5.88`, the same as the STM32 firmware version |
 | Battery Service (`180f`) | Battery Level | 2a19 | `64` (100%), on USB power |
 
 ## Image transfer
 
-Unknown. The two candidates for image data are `a000d` and `e0002`, the
-only characteristics that accept writes without a response. Questions to
-answer:
+Everything in this section comes from the official Android app's code,
+version 1.8.5. None of it has been tested on the button yet.
 
-- Which characteristic receives image data?
-- Is there a command to start or end a transfer?
-- What's the image format: raw RGB pixels, JPEG, GIF, or something else?
-- How is data split into chunks, and does the button acknowledge each chunk?
-- Does the button require a handshake or encryption before it accepts data?
+### Image format
+
+- The app sends a **JPEG file**, not raw pixels. Images are 400×400
+  (`BEAM_BMP_DEFAULT_SIZE = 400`).
+- The app **rotates each image 180 degrees** before encoding it.
+- JPEG quality is 85 for a single image and 55 for each GIF frame.
+- A GIF is sent as one JPEG per frame, with each frame's duration.
+
+### Content IDs
+
+Each piece of content has an 8-byte content ID. The official app used IDs
+from its server. Any unused 64-bit value probably works. Guess.
+
+### Control messages
+
+Written to e0001 (`DATA_CONTROL`). Numbers are little-endian.
+
+| Message | Bytes |
+| --- | --- |
+| Request transfer | `06` |
+| Start transfer | `01`, file type (1 byte), file size (4 bytes), content ID (8 bytes) |
+| Start GIF frame | `01 01`, frame size (4 bytes), content ID (8 bytes), frame number (1 byte), frame duration in units of 10 ms (2 bytes) |
+| Start segment | `02`, offset of the segment in the file (4 bytes) |
+| End segment | `03`, CRC of the segment (4 bytes) |
+| Verify file | `04 00 00 00 00`, file size (4 bytes), CRC of the whole file (4 bytes) |
+| End transfer | `05` |
+| End GIF frame | `05 01` |
+| End GIF | `05 03` |
+
+File types: `01` single image, `02` slideshow, `03` GIF clip, `04` content.
+
+### Single image sequence
+
+1. Read a0006 (`FREE_SPACE`) and check that at least one slot is free.
+2. Turn on notifications for e0001.
+3. Write `06` (request transfer) to e0001.
+4. Write the start transfer message to e0001, with file type `01`.
+5. Read e0003 (`SEGMENT_SIZE`), which was 4096.
+6. Split the JPEG file into segments of that size. For each segment:
+   1. Write the start segment message to e0001, with the segment's offset.
+   2. Write the segment to e0002 in 20-byte chunks. The app waits 4 ms
+      between chunks and 10 ms after every fifth chunk.
+   3. Write the end segment message to e0001, with the segment's CRC.
+7. Write the verify file message to e0001.
+8. Write `05` (end transfer) to e0001.
+9. Write the current Unix time (4 bytes) to a0007 (`CONFIG_ID`).
+10. Write the content ID to a0001 (`ACTIVATE_ENTITY`) to show the image.
+
+The app waits for each write to complete before sending the next. It waits
+100 ms before each start segment message and 250 ms before each end segment
+message.
+
+### GIF sequence
+
+1. Write the content ID to d0003 (`GIF_ID`). The app writes it twice.
+2. Write the frame count (1 byte) to d0005 (`FRAME_COUNT`).
+3. Turn on notifications for e0001.
+4. For the first frame, write `06`, and then a start transfer message with
+   file type `03` and the frame count in place of the file size.
+5. For each frame, write a start GIF frame message, send the frame's
+   segments as for a single image, write the verify file message, and then
+   write `05 01` (end GIF frame).
+6. After the last frame, write `05 03` (end GIF).
+7. Write a0007 and a0001 as for a single image.
+
+### CRC
+
+The CRC matches the STM32's hardware CRC unit:
+
+- Polynomial `0x04C11DB7`, initial value `0xFFFFFFFF`, no bit reflection, no
+  final XOR.
+- The data is padded with zero bytes to a multiple of 4 and read as
+  little-endian 32-bit words, most significant bit first.
+
+This isn't the common zlib CRC-32. Python's `zlib.crc32` gives a different
+result.
+
+### Pairing
+
+The app can pair with the button and accepts the pairing request
+automatically. Reads work without pairing. Whether writes need it is
+unknown.
+
+### Source of the app names
+
+The names and sequences come from decompiling the official Android app
+`com.beamauthentic.beam`, version 1.8.5 (November 2019), downloaded from
+APKPure because Google Play no longer lists it. APKPure publishes no hash.
+The APK's SHA-256 is
+`dbbdf59fe39906b5bc38b941cbc14841a6ad84c562dec9729c98355fa5215616`. It's
+signed with a Google Play app signing certificate created September 20,
+2017, which fits a genuine Play build. The APK and decompiled code aren't
+in this repository.
 
 ## Sources
 

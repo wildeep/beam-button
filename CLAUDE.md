@@ -34,7 +34,11 @@ Never do these without the user's explicit approval in the current session:
 - Factory menu option **8** (Transition to DFU Mode): firmware-update mode,
   exit method unknown.
 - Any write to Bluetooth service `5cee0000-f17a-43c4-b4c6-1771fca1bc8f`:
-  possibly the firmware-update channel.
+  the image upload channel. A bad upload might corrupt stored content.
+- Any write to `a0002` (brightness) other than an ordinary brightness value:
+  the app erases the button by writing `de` there.
+- Any write to `a0009` (`bd` resets pairing), or to `b0004`, `c0004`, or
+  `d0004` (each deletes content).
 - Any Bluetooth write before reading and recording the current value, so it
   can be restored.
 
@@ -42,9 +46,8 @@ Also:
 
 - Don't read Bluetooth characteristic `38bb0009`. Reading it disconnects the
   button.
-- The factory menu might read one keystroke at a time. If it does, sending
-  `16` triggers option 1 first. Confirm how input is read before using any
-  two-digit option.
+- The factory menu reads whole lines, so send each option number with its
+  line ending. Digits sent without one stay in the buffer.
 - Prefer read-only experiments. When unsure whether something is
   read-only, ask.
 
