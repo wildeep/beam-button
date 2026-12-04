@@ -466,8 +466,14 @@ erasing.
 unchanged, and `numFreeSlots`, `numImages`, and the GIF list stayed the
 same. The delete command apparently only acts on IDs in the database.
 
-The entity manager dump shows `isDirty = true`. That might mean a cleanup
-is pending, perhaps at the next restart. Guess.
+**The power button doesn't restart the button.** Confirmed 2026-12-03:
+holding the power button for about 6 seconds turns the display off, and
+holding it again turns it back on. Afterward the uptime in the config dump
+had kept counting (181,858,667 ms, against 178,727,791 ms about 50 minutes
+earlier), and the USB serial port stayed up throughout. So it's a display
+sleep, not a restart. `isDirty` changed from `true` to `false`, so turning
+the display off probably saves the database to flash. The orphaned slots
+were unchanged. How to fully restart the button is unknown.
 
 ### Upload tool
 
