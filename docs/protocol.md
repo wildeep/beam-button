@@ -18,7 +18,7 @@ What a Mac app can do with the button, as of 2026-12-05:
 | Show content by ID (a0001) | Confirmed | Switches to any stored image or GIF clip. See [Showing content](#showing-content) |
 | Delete a GIF (d0004) | Confirmed | [Deleting content](#deleting-content) |
 | Delete a single image (b0004) | Confirmed | Frees the image's slot. See [Deleting content](#deleting-content) |
-| Create a slideshow (c service) | Untested; sequence not yet extracted from the app | |
+| Create a slideshow (c service) | From the app, untested | `tools/beam_slideshow.py`. See [Slideshow sequence](#slideshow-sequence) |
 | List content over BLE (b0001–b0003, d0001–d0005) | Confirmed | `tools/beam_list.py`. See [Listing content](#listing-content) |
 | Change settings (brightness, auto dim, auto off, dim level) | Untested | Units from the firmware: seconds |
 | Work on battery power | Untested | All tests so far ran on USB power |
@@ -72,9 +72,9 @@ before the Mac app is designed. These come before the numbered list below.
   its own. Open: whether f0003 = `00` turns the colors off.
 - **C. Content limits.** Answered 2026-12-05 from the firmware and tests;
   see [Content limits](#content-limits).
-- **D. Slideshows and the charging screen.** Extract the c-service
-  sequence from the app; test the slide interval (c0008) and the charging
-  screen (c0009, which disconnects when read).
+- **D. Slideshows and the charging screen.** Sequence extracted from the
+  app 2026-12-05; see [Slideshow sequence](#slideshow-sequence). Tests to
+  run are listed there.
 - **E. Settings and sensors.** Brightness, auto dim, auto off, dim level,
   idle seconds, and whether the light sensor adjusts brightness.
 - **F. Battery and charging.** Battery life, what shows while charging,
@@ -98,8 +98,8 @@ before the Mac app is designed. These come before the numbered list below.
 
 ### Content management
 
-3. **Create a slideshow:** extract the sequence from the app's code, add it
-   to `tools/beam_upload.py` as a plan, then test.
+3. **Create a slideshow** with `tools/beam_slideshow.py`; see
+   [Slideshow sequence](#slideshow-sequence) for the tests.
 4. **What a0008 (`ACTIVE_ID`) holds.** It read `00 00 00 00 19 00 00 00`
    in every read so far, whatever was on screen. From the firmware, it's
    set only by the slideshow and no-content display handlers; see
@@ -934,6 +934,56 @@ message.
    write `05 01` (end GIF frame).
 6. After the last frame, write `05 03` (end GIF).
 7. Write a0007 and a0001 as for a single image.
+
+### Slideshow sequence
+
+From the Android app (`SlideShowContentUploadManager` and
+`ReadBeamContentHelper`, version 1.8.5), 2026-12-05. Not yet tested.
+
+A slideshow is a list of content IDs. Each slide is an ordinary stored
+image or GIF clip, uploaded first with the usual sequences (the app uploads
+only the slides the button doesn't have, and doesn't show them). Then:
+
+1. Write the slideshow's ID (8 bytes) to c0003 (`SLIDE_SHOW_UNIQUE_ID`).
+   The app writes it twice.
+2. For each slide, starting at 0: write its position (1 byte) to c0006
+   (`SLIDE_SHOW_IMAGE_INDEX`), then its content ID (8 bytes) to c0007
+   (`SLIDE_SHOW_IMAGE_ID`).
+3. Write the seconds per slide (2 bytes) to c0008. The app raises anything
+   below 10 to 10.
+4. Write the charging screen's ID (8 bytes) to c0009: the ID of one of the
+   slides, or 0 for none. The firmware rejects a slot that isn't in the
+   slideshow (`Slot does not belong to selected Slide Show`).
+5. Write a0007 and a0001 as for a single image.
+
+The app's constant for c0007 has a typo (`638BB0007-…`). Android's lenient
+UUID parser drops the extra leading digit, so the app probably reached
+c0007 after all.
+
+The app only puts GIF clips in a slideshow on firmware 1.4.2 or later
+(`LOWEST_FW_VERSION`). This button has 1.5.88.
+
+**Listing slideshows (from the app):** read c0001 for the count. For each
+index, write it (1 byte) to c0002 (`SLIDE_SHOW_INSTANCES_IDLE`) and read
+the slideshow's ID from c0003. Guess: c0001 holds the count minus 2, as it
+reads `fe` (-2) with none stored.
+
+**Deleting a slideshow (from the firmware):** writing its ID to c0004
+removes the slideshow's list but doesn't erase any slots, so its slides
+stay stored. If the slideshow was on screen, the button shows other content.
+
+Tests to run (each needs approval, and uses test content deleted
+afterward):
+
+1. Upload three test images, then create a slideshow of them with a 10 s
+   interval. Check the order and timing, and what function presses do.
+2. Watch a0008 for a notification at each slide change (see
+   [Button presses over BLE](#button-presses-over-ble)).
+3. List the slideshow with c0001, c0002, and c0003.
+4. Try an interval under 10 s, such as 3 s, to see whether the firmware
+   accepts it.
+5. Delete the slideshow with c0004 and check that the images remain, then
+   delete them with b0004.
 
 ### First upload
 
