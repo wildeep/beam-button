@@ -1,13 +1,111 @@
 # BEAM Smart Button BLE protocol
 
 This page records what's known about how the BEAM Authentic Smart Button
-communicates over Bluetooth Low Energy (BLE). Mark each entry as **confirmed**
-(tested on hardware) or **guess** (not tested yet).
+communicates over Bluetooth Low Energy (BLE) and USB, and how its firmware
+behaves. Mark each entry as **confirmed** (tested on hardware), **from the
+firmware** or **from the app** (read in code, not tested), or **guess**.
+
+## Status
+
+What a Mac app can do with the button, as of 2026-12-04:
+
+| Capability | Status | Details |
+| --- | --- | --- |
+| Find and connect over BLE | Confirmed, with a limit | The button stops advertising 6 minutes after its last connection or power press. A power press restarts it. See [Connection](#connection) |
+| Read settings and counts | Confirmed | See [GATT services and characteristics](#gatt-services-and-characteristics) |
+| Upload a single image | Confirmed | [First upload](#first-upload) |
+| Upload a GIF | Confirmed | [First complete GIF upload](#first-complete-gif-upload) |
+| Show content by ID (a0001) | Confirmed only as the last step of an upload | Switching to older content is untested |
+| Delete a GIF (d0004) | Confirmed | [Deleting content](#deleting-content) |
+| Delete a single image (b0004) | From the app, untested | |
+| Create a slideshow (c service) | Untested; sequence not yet extracted from the app | |
+| List content over BLE (b0001–b0003, d0001–d0003) | From the app, untested | Needed for the app's content list |
+| Change settings (brightness, auto dim, auto off, dim level) | Untested | Units from the firmware: seconds |
+| Work on battery power | Untested | All tests so far ran on USB power |
+| Reclaim the 35 orphaned slots | No method yet | [Orphaned slots](#orphaned-slots) |
+| Copy images off the button | No method known | BLE has no read channel for image data |
+| Mac app | Not started | |
+
+## Progress
+
+- **2026-12-03:** Surveyed the BLE services. Found the USB serial port and
+  its factory test menu. Decompiled the official Android app and worked out
+  the upload protocol and CRC. Uploaded a single image and a GIF, deleted
+  GIF clips, and found the orphaned slots. Tested the power button and
+  recovered a dark display. Obtained the desktop app and the 1.5.88
+  firmware, and mapped the button and display power logic from the
+  firmware.
+- **2026-12-04:** Confirmed that the button accepts connections while the
+  display is off, and that it stops advertising 6 minutes after its last
+  connection or power press. Added `--scan` and `--wait` to
+  `tools/beam_char.py` for timed tests.
+
+## Open questions and planned tests
+
+Ordered by how much each one matters for the Mac app. Run each test with
+the owner's approval and record the result in the matching section.
+
+### Connection and advertising
+
+1. **Does a function button press restart advertising?** In progress
+   2026-12-04: wait 11 minutes, press function with 1 minute left, then
+   scan. If yes, the app can say "press either button."
+2. **Is the limit exactly 6 minutes?** Scan at 6.5 minutes after a power
+   press; expect no result.
+3. **Does a disconnect restart the 6-minute window?** The firmware suggests
+   so. Disconnect, wait 5 minutes, scan.
+4. **Connect, read, and upload on battery power.** Unplug USB first.
+
+### Content management
+
+5. **Show older content by ID:** write an existing image's ID to a0001.
+6. **List content over BLE:** walk b0002/b0003 for images and d0002/d0003
+   for GIF clips, and compare with factory menu option 15.
+7. **Delete a single image** with b0004. Deletes content: needs approval.
+8. **Create a slideshow:** extract the sequence from the app's code, add it
+   to `tools/beam_upload.py` as a plan, then test.
+9. **Upload speed:** time a single image and a 10-frame GIF.
+10. **What a0008 (`ACTIVE_ID`) holds.** It read `00 00 00 00 19 00 00 00`
+    in every read so far, whatever was on screen.
+11. **Setting the clock.** The config dump shows a date in 2000. Find
+    whether any characteristic sets it, and whether it matters.
+
+### Settings
+
+12. **Settings round trip:** read, change, and restore a000b (auto dim),
+    a000c (auto off), a000a (dim level), a0002 (brightness), and a0005
+    (idle seconds). Confirm the units are seconds and see the effect.
+
+### Firmware predictions to confirm
+
+13. A power hold of 3 seconds (not 5 or 6) turns the display off on USB.
+14. A quick double press of power switches to the dim level and back.
+15. A 3-second function hold switches between single image and slideshow.
+16. A function press with the display off doesn't wake it.
+
+### Storage cleanup and rescue
+
+17. **Reclaim orphaned slots.** Options: factory menu option 7 (erases all
+    user images; needs approval and a backup plan), or the desktop app's
+    USB `CleanUp` command once its encoding is decoded.
+18. **Decode the desktop app's USB command set.** It might also list or
+    read images (`ReadImages`), which would allow copying photos off the
+    button.
+
+### Lower priority
+
+19. **What restarted the button after a long power hold on USB,** and which
+    step of the dark-display recovery mattered. Risky to repeat.
+20. **How `0xDEADBEEF` leads to DFU mode,** and how to leave DFU mode
+    safely. Only needed for firmware work.
 
 ## Hardware
 
-- **Chip:** Nordic nRF52832 (Bluetooth 5, Arm Cortex-M4F, 512 KB flash,
-  64 KB RAM). Confirmed by Nordic Semiconductor's 2018 announcement.
+- **Processors:** An STM32F469 runs the firmware, the display, storage,
+  and the Bluetooth software. A Nordic nRF52832 (Bluetooth 5, Arm
+  Cortex-M4F, 512 KB flash, 64 KB RAM) acts only as the radio, through
+  Nordic's serialization transport. The nRF52832 is confirmed by Nordic
+  Semiconductor's 2018 announcement; its role is from the firmware.
 - **Display:** 1.4-inch round AMOLED, 400×400 pixels, 24-bit color.
 - **Content types:** Static images, slideshows, and animated GIFs.
 - **Buttons:** Two, confirmed by the owner. The one at the 10 o'clock
@@ -21,6 +119,7 @@ communicates over Bluetooth Low Energy (BLE). Mark each entry as **confirmed**
   image and twice for the previous one. Hold it for 5 seconds to switch
   between single image and slideshow mode. The FAQ gives no button for
   waking the display: dimming and turning off are timers set in the app.
+  The firmware's own timings differ; see [Firmware](#firmware).
 
 ## USB
 
@@ -31,8 +130,9 @@ which macOS names `/dev/cu.usbmodem*`. Confirmed 2026-12-03. A charge-only
 cable shows nothing.
 
 The IDs are ST's defaults for its Virtual COM Port example code, so the
-firmware probably uses ST's USB library unchanged. What the serial port
-accepts is unknown. Use `tools/beam_serial.py`.
+firmware probably uses ST's USB library unchanged. The serial port runs the
+[factory test menu](#factory-test-menu). The desktop app's own USB commands
+are a separate, undecoded set. Use `tools/beam_serial.py`.
 
 | Field | Value | Status |
 | --- | --- | --- |
@@ -76,7 +176,7 @@ Risk of each option, judged from its name only:
 | Changes the display only | 5, 10, 13 | Shows images or sets brightness |
 | **Don't use** | 1, 11, 12 | Overwrites the Bluetooth MAC address or serial numbers (DSN, PSN) |
 | **Don't use** | 7 | Erases stored images |
-| **Don't use yet** | 8 | Firmware-update mode; the way back out is unknown |
+| **Don't use yet** | 8 | Firmware-update mode; the way back out is unknown. Holding both buttons while the button starts on USB power does the same (from the firmware) |
 
 "Gas gauge" is the STC3115 battery fuel gauge. "Slot header" and "Entity
 Mgr" probably describe how images are stored in flash.
@@ -142,7 +242,8 @@ Whether the button stores the JPEG or decodes it first is unknown.
 - **Slideshows:** Up to 56 entries. None in use (`numSlideShowEntities = -2`).
 - **GIF clips:** Up to 22 entries, each with a `uniqueId`, a frame count
   (up to 24), and the slot of each frame. Seven clips are in use (index 0
-  to 6), but `numGifClipEntities` reads 6, so it might count from 0.
+  to 6), and `numGifClipEntities` reads 6: it holds the number of clips
+  minus one (confirmed later; see [Deleting content](#deleting-content)).
 - **Active entity:** `SFFS_GIFCLIP_TYPE`, clip 0. "SFFS" is probably the
   firmware's flash file system.
 
@@ -184,9 +285,11 @@ downloaded on 2026-12-03 and inspected without running it. Confirmed from
 its contents:
 
 - It's a Qt app with a bundled `dfu-util`, the standard USB firmware-update
-  tool, called with the address `0x08004000:leave`. So the button probably
-  has its own bootloader in the first 16 KB of flash and the main firmware
-  starts at `0x08004000`. Guess.
+  tool, called with the address `0x08004000:leave`. The first guess was a
+  16 KB bootloader with the firmware at `0x08004000`. Probably wrong: the
+  `.dfu` image targets `0x08000000`, and its absolute pointers match that
+  address. `0x08004000:leave` might only be the address dfu-util jumps to
+  when it leaves DFU mode. Guess.
 - **The firmware isn't in the app.** The app downloads a `.dfu` file from
   BEAM's API (`api.beamauthentic.com`) or asks for one. On 2026-12-03 the API
   didn't respond and `business.beamauthentic.com/settings` returned 404, so
@@ -317,6 +420,40 @@ When USB power arrives, the firmware sends a charger-inserted event (event
 6), which probably shows the charging screen (`.charging_logo_slot` in the
 config dump).
 
+### Power tests on the button
+
+These tests came before the firmware analysis.
+
+**The power button doesn't restart the button.** Confirmed 2026-12-03:
+holding the power button for about 6 seconds turns the display off, and
+holding it again turns it back on. Afterward the uptime in the config dump
+had kept counting (181,858,667 ms, against 178,727,791 ms about 50 minutes
+earlier), and the USB serial port stayed up throughout. So it's a display
+sleep, not a restart. `isDirty` changed from `true` to `false`, so turning
+the display off probably saves the database to flash. The orphaned slots
+were unchanged. The firmware explains this: see
+[Holding power](#holding-power). ("Holding it again turns it back on"
+fits a hold shorter than 3 seconds, which the firmware treats as a single
+press.)
+
+**Holding the power button longer restarts the button.** Confirmed
+2026-12-03: a longer hold (over 6 seconds; exact time not measured) made the
+USB serial port drop for about one second, and the uptime afterward started
+near zero. The display stayed off after the restart. The restart didn't
+clear the orphaned slots: all 31 slots of `0x010f6f` remained, and only
+slots 126 and 127 were `NONE`.
+
+**Recovering a dark display.** After that restart, the processor ran
+normally on USB power (uptime counting, serial menu working, settings
+intact), but the display stayed dark. Holding power for 5 or 10 seconds
+and pressing the function button did nothing, and nothing was printed over
+USB. Factory menu option 5 ran but the display stayed dark, so the display
+wasn't powered. What worked, 2026-12-03: unplug USB, hold power for 5
+seconds, then for 30 seconds, then plug USB back in. The button started up
+again (uptime near zero) and showed a photo within 5 seconds. Which step
+mattered is unknown. Guess: the long hold while on USB left the button in a
+charging-only state with the display unpowered.
+
 ## Advertising
 
 | Field | Value | Status |
@@ -324,12 +461,17 @@ config dump).
 | Device name | `BEAM_` plus six hex digits, for example `BEAM_9023E0` | Confirmed |
 | Advertised service UUIDs | None seen in the scan | Confirmed |
 | Manufacturer data | None seen in the scan | Confirmed |
+| Fast advertising | Every 152.5 ms for 180 s | From the firmware |
+| Slow advertising | Every 500 ms for the next 180 s | From the firmware |
+| After 6 minutes | Stops advertising until a power press (or probably a disconnect) restarts it | Confirmed by tests; see [Connection](#connection) |
 
 ## Connection
 
 - **MTU:** 247 bytes on macOS, so each write can carry up to 244 bytes of
   data. Confirmed.
-- **One connection at a time:** Close LightBlue and the BEAM app first. Guess.
+- **One connection at a time:** Confirmed 2026-12-03: while LightBlue on
+  the owner's phone held a connection, scans from the Mac didn't find the
+  button. Close LightBlue and the BEAM app first.
 - **Reading `38bb0009` disconnects the button.** The first explorer run on
   2026-12-03 lost the connection on that read, and every read after it
   failed. Both tools skip or warn about it. Confirmed once.
@@ -350,10 +492,9 @@ config dump).
   `--wait TIME` to time idle tests.
 - **Advertising runs for 6 minutes, then stops.** From the firmware: the
   STM32 runs the Bluetooth stack and uses the nRF52832 only as the radio
-  (Nordic's serialization transport). Its advertising settings are fast
-  advertising every 152.5 ms for 180 seconds, then slow advertising every
-  500 ms for 180 seconds. After that the button stops advertising (the
-  firmware logs `idle advertising` and calls `sleep_mode_enter`).
+  (Nordic's serialization transport). It advertises fast for 180 seconds
+  and slowly for 180 seconds (see [Advertising](#advertising)), then stops;
+  the firmware logs `idle advertising` and calls `sleep_mode_enter`.
   Advertising probably restarts after a disconnect and after a power press.
   Matches the tests above. Confirmed 2026-12-04: 5 minutes after a power
   press, inside the slow-advertising window, a scan found the button in
@@ -395,11 +536,11 @@ App name: `BEAM_SETTINGS`.
 | a0005 | read, write | `2c 01` (300) | `IDLE_SECONDS` | Matches the config dump |
 | a0006 | read | `26` (38) | `FREE_SPACE` | Free slots. Matches `numFreeSlots = 38` in the entity manager dump. Not temperature |
 | a0007 | read, write | `a4 e9 9f 60` | `CONFIG_ID` | After each upload, the app writes the current Unix time here. So `2021-05-15 15:32:52 UTC` is probably the time of the last upload from the app. Also named `SLIDE_SHOW_SET_MODE` in the app |
-| a0008 | read, notify | `00 00 00 00 19 00 00 00` | `ACTIVE_ID` | Not used in the transfer code |
+| a0008 | read, notify | `00 00 00 00 19 00 00 00` | `ACTIVE_ID` | Not used in the transfer code. Read the same in every test through 2026-12-04, whatever was on screen. Meaning unknown |
 | a0009 | write | | `BOND_RESET` | **`bd` resets pairing** |
 | a000a | read, write | `39` (57) | `BUTTON_DIM_LEVEL` | Matches the unnamed config byte |
-| a000b | read, write | `00 00` | `AUTO_DIM` | |
-| a000c | read, write | `00 00` | `AUTO_OFF` | |
+| a000b | read, write | `00 00` | `AUTO_DIM` | Seconds; 0 is off (from the firmware). See [Auto dim and auto off](#auto-dim-and-auto-off) |
+| a000c | read, write | `00 00` | `AUTO_OFF` | Seconds; 0 is off (from the firmware). Ignored while on USB power |
 | a000d | write, write without response | | None | The app doesn't use it. Not the image channel |
 | a000e | write | | `PANIC_ENABLE` | SOS feature |
 
@@ -595,9 +736,10 @@ On 2026-12-03, `tools/beam_upload.py` sent the three-frame
 **No fresh slots (guess):** `numFreeSlots` counts 35 free, but the button
 only wrote to slots that had never been used (125–127, `Valid = 0`, type
 `NONE`). The other "free" slots still hold old data with `Valid = 1`. So
-`07` probably means no usable slot. The firmware might reuse old slots only
-after content is deleted, or it might not reuse them at all. Until that's
-known, the button can't store new content.
+`07` probably means no usable slot. Resolved later: deleting content erases
+its slots, and uploads then reuse them (confirmed; see
+[Deleting content](#deleting-content) and
+[First complete GIF upload](#first-complete-gif-upload)).
 
 **Notification codes (guess):** `00` means OK. `07` probably means no slot
 available. `0d`, `09`, and `10` came back for messages sent after a
@@ -657,34 +799,6 @@ erasing.
 `6f 0f 01 00 00 00 00 00` to d0004 left all 31 slots of `0x010f6f`
 unchanged, and `numFreeSlots`, `numImages`, and the GIF list stayed the
 same. The delete command apparently only acts on IDs in the database.
-
-**The power button doesn't restart the button.** Confirmed 2026-12-03:
-holding the power button for about 6 seconds turns the display off, and
-holding it again turns it back on. Afterward the uptime in the config dump
-had kept counting (181,858,667 ms, against 178,727,791 ms about 50 minutes
-earlier), and the USB serial port stayed up throughout. So it's a display
-sleep, not a restart. `isDirty` changed from `true` to `false`, so turning
-the display off probably saves the database to flash. The orphaned slots
-were unchanged. The firmware explains this: see
-[Holding power](#holding-power).
-
-**Holding the power button longer restarts the button.** Confirmed
-2026-12-03: a longer hold (over 6 seconds; exact time not measured) made the
-USB serial port drop for about one second, and the uptime afterward started
-near zero. The display stayed off after the restart. The restart didn't
-clear the orphaned slots: all 31 slots of `0x010f6f` remained, and only
-slots 126 and 127 were `NONE`.
-
-**Recovering a dark display.** After that restart, the processor ran
-normally on USB power (uptime counting, serial menu working, settings
-intact), but the display stayed dark. Holding power for 5 or 10 seconds
-and pressing the function button did nothing, and nothing was printed over
-USB. Factory menu option 5 ran but the display stayed dark, so the display
-wasn't powered. What worked, 2026-12-03: unplug USB, hold power for 5
-seconds, then for 30 seconds, then plug USB back in. The button started up
-again (uptime near zero) and showed a photo within 5 seconds. Which step
-mattered is unknown. Guess: the long hold while on USB left the button in a
-charging-only state with the display unpowered.
 
 ### Upload tool
 

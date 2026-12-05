@@ -4,7 +4,9 @@ Reverse-engineering a BEAM Authentic Smart Button so a Mac app can send it
 images without the official app, which no longer works. Read
 `docs/protocol.md` first: it holds everything learned so far. Update it
 whenever you confirm or rule out something, and mark each entry as
-confirmed or a guess.
+confirmed or a guess. Keep its Status table, Progress log, and Open
+questions and planned tests list current: add new questions as they come
+up, and move answered ones into the matching section.
 
 ## Hardware access
 
