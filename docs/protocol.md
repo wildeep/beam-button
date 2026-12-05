@@ -7,11 +7,11 @@ firmware** or **from the app** (read in code, not tested), or **guess**.
 
 ## Status
 
-What a Mac app can do with the button, as of 2026-12-04:
+What a Mac app can do with the button, as of 2026-12-05:
 
 | Capability | Status | Details |
 | --- | --- | --- |
-| Find and connect over BLE | Confirmed, with a limit | The button stops advertising 6 minutes after its last connection or power press. A power press restarts it. See [Connection](#connection) |
+| Find and connect over BLE | Confirmed, with a limit | The button stops advertising 6 minutes after its last connection or button press. A press of either button restarts it. See [Connection](#connection) |
 | Read settings and counts | Confirmed | See [GATT services and characteristics](#gatt-services-and-characteristics) |
 | Upload a single image | Confirmed | [First upload](#first-upload) |
 | Upload a GIF | Confirmed | [First complete GIF upload](#first-complete-gif-upload) |
@@ -19,7 +19,7 @@ What a Mac app can do with the button, as of 2026-12-04:
 | Delete a GIF (d0004) | Confirmed | [Deleting content](#deleting-content) |
 | Delete a single image (b0004) | From the app, untested | |
 | Create a slideshow (c service) | Untested; sequence not yet extracted from the app | |
-| List content over BLE (b0001–b0003, d0001–d0003) | From the app, untested | Needed for the app's content list |
+| List content over BLE (b0001–b0003, d0001–d0003) | From the app and the firmware, untested | Needed for the app's content list. Writing b0002 only selects an index in RAM. See [Service B](#service-b-5e820000-db47-421a-99df-ce241f539bb9-images) |
 | Change settings (brightness, auto dim, auto off, dim level) | Untested | Units from the firmware: seconds |
 | Work on battery power | Untested | All tests so far ran on USB power |
 | Reclaim the 35 orphaned slots | No method yet | [Orphaned slots](#orphaned-slots) |
@@ -39,6 +39,10 @@ What a Mac app can do with the button, as of 2026-12-04:
   display is off, and that it stops advertising 6 minutes after its last
   connection or power press. Added `--scan` and `--wait` to
   `tools/beam_char.py` for timed tests.
+- **2026-12-05:** Confirmed that a function press restarts advertising and
+  that advertising stops by 6.5 minutes. Confirmed three firmware
+  predictions about the buttons. Found in the firmware that b0002 and
+  d0002 only select an index in RAM, so listing content is safe to test.
 
 ## Open questions and planned tests
 
@@ -47,56 +51,57 @@ the owner's approval and record the result in the matching section.
 
 ### Connection and advertising
 
-1. **Does a function button press restart advertising?** In progress
-   2026-12-04: wait 11 minutes, press function with 1 minute left, then
-   scan. If yes, the app can say "press either button."
-2. **Is the limit exactly 6 minutes?** Scan at 6.5 minutes after a power
-   press; expect no result.
-3. **Does a disconnect restart the 6-minute window?** The firmware suggests
+1. **Does a disconnect restart the 6-minute window?** The firmware suggests
    so. Disconnect, wait 5 minutes, scan.
-4. **Connect, read, and upload on battery power.** Unplug USB first.
+2. **Connect, read, and upload on battery power.** Unplug USB first.
 
 ### Content management
 
-5. **Show older content by ID:** write an existing image's ID to a0001.
-6. **List content over BLE:** walk b0002/b0003 for images and d0002/d0003
-   for GIF clips, and compare with factory menu option 15.
-7. **Delete a single image** with b0004. Deletes content: needs approval.
-8. **Create a slideshow:** extract the sequence from the app's code, add it
+3. **Show older content by ID:** write an existing image's ID to a0001.
+4. **List content over BLE:** for each index from 0 to 111, write it to
+   b0002 and read b0003; skip `ff` × 8. Repeat with d0002/d0003 for GIF
+   clips, and compare with factory menu option 15. The writes only select
+   an index in RAM (from the firmware), but they're Bluetooth writes, so
+   they need approval.
+5. **Delete a single image** with b0004. Deletes content: needs approval.
+6. **Create a slideshow:** extract the sequence from the app's code, add it
    to `tools/beam_upload.py` as a plan, then test.
-9. **Upload speed:** time a single image and a 10-frame GIF.
-10. **What a0008 (`ACTIVE_ID`) holds.** It read `00 00 00 00 19 00 00 00`
-    in every read so far, whatever was on screen.
-11. **Setting the clock.** The config dump shows a date in 2000. Find
-    whether any characteristic sets it, and whether it matters.
+7. **Upload speed:** time a single image and a 10-frame GIF.
+8. **What a0008 (`ACTIVE_ID`) holds.** It read `00 00 00 00 19 00 00 00`
+   in every read so far, whatever was on screen.
+9. **Setting the clock.** The config dump shows a date in 2000. Find
+   whether any characteristic sets it, and whether it matters.
 
 ### Settings
 
-12. **Settings round trip:** read, change, and restore a000b (auto dim),
+10. **Settings round trip:** read, change, and restore a000b (auto dim),
     a000c (auto off), a000a (dim level), a0002 (brightness), and a0005
     (idle seconds). Confirm the units are seconds and see the effect.
 
 ### Firmware predictions to confirm
 
-13. A power hold of 3 seconds (not 5 or 6) turns the display off on USB.
-14. A quick double press of power switches to the dim level and back.
-15. A 3-second function hold switches between single image and slideshow.
-16. A function press with the display off doesn't wake it.
+11. **A quick double press of power switches to the dim level and back.**
+    No visible change on 2026-12-05, but the dim level (57) is close to the
+    brightness (70). Retest with a000a set to 10, then restore 57. That's a
+    Bluetooth write, so it needs approval.
+12. **A 3-second function hold switches to a slideshow.** It did nothing on
+    2026-12-05, as the firmware predicts with no slideshows stored. Retest
+    after creating a slideshow.
 
 ### Storage cleanup and rescue
 
-17. **Reclaim orphaned slots.** Options: factory menu option 7 (erases all
+13. **Reclaim orphaned slots.** Options: factory menu option 7 (erases all
     user images; needs approval and a backup plan), or the desktop app's
     USB `CleanUp` command once its encoding is decoded.
-18. **Decode the desktop app's USB command set.** It might also list or
+14. **Decode the desktop app's USB command set.** It might also list or
     read images (`ReadImages`), which would allow copying photos off the
     button.
 
 ### Lower priority
 
-19. **What restarted the button after a long power hold on USB,** and which
+15. **What restarted the button after a long power hold on USB,** and which
     step of the dark-display recovery mattered. Risky to repeat.
-20. **How `0xDEADBEEF` leads to DFU mode,** and how to leave DFU mode
+16. **How `0xDEADBEEF` leads to DFU mode,** and how to leave DFU mode
     safely. Only needed for firmware work.
 
 ## Hardware
@@ -354,17 +359,23 @@ So a hold is anything over 3 seconds, and a second press must start within
 | Press | Display on | Display off |
 | --- | --- | --- |
 | Power, once | Sends the single-press-power event, which probably shows the battery level (the FAQ says so) | Turns the display on at brightness 100, then sends the same event |
-| Power, twice | Switches between the normal brightness and the button dim level (a000a) | Turns the display on and switches the brightness the same way |
+| Power, twice | Switches between the normal brightness and the button dim level (a000a). No visible change on 2026-12-05 with 70 and 57; retest with a lower dim level | Turns the display on and switches the brightness the same way |
 | Power, hold 3 s | See [Holding power](#holding-power) | Same as with the display on |
-| Function, once | Next image, slide, or GIF step | No change found |
+| Function, once | Next image, slide, or GIF step (confirmed) | Display stays off (confirmed 2026-12-05). Restarts advertising (confirmed) |
 | Function, twice | Previous image | No change found |
-| Function, hold 3 s | Long-press event: switches between single image and slideshow | No change found |
+| Function, hold 3 s | Long-press event: shows a slideshow. Does nothing when no slideshows are stored (confirmed 2026-12-05) | No change found |
 | Function, hold 9 s | Panic mode, if enabled (f service) | Same |
 | Both, while starting up on USB | Writes `0xDEADBEEF` to RAM and restarts, the same as factory option 8. Probably enters DFU mode. **Avoid.** | Same |
 
 The function button events don't check whether the display is off. Only a
 power press turns the display back on. Every press of either button resets
 the auto-dim timer.
+
+The long-press handler (`lpmbEventFromSingleState`) checks the slideshow
+count first and returns if it's below 1. Otherwise it sends firmware
+command 2 (show content), not command 1 (delete), so holding function is
+safe. Confirmed on 2026-12-05 that a 3-second power hold turns the display
+off on USB.
 
 ### Holding power
 
@@ -463,7 +474,7 @@ charging-only state with the display unpowered.
 | Manufacturer data | None seen in the scan | Confirmed |
 | Fast advertising | Every 152.5 ms for 180 s | From the firmware |
 | Slow advertising | Every 500 ms for the next 180 s | From the firmware |
-| After 6 minutes | Stops advertising until a power press (or probably a disconnect) restarts it | Confirmed by tests; see [Connection](#connection) |
+| After 6 minutes | Stops advertising until a press of either button (or probably a disconnect) restarts it | Confirmed by tests; see [Connection](#connection) |
 
 ## Connection
 
@@ -498,7 +509,12 @@ charging-only state with the display unpowered.
   Advertising probably restarts after a disconnect and after a power press.
   Matches the tests above. Confirmed 2026-12-04: 5 minutes after a power
   press, inside the slow-advertising window, a scan found the button in
-  1.8 s. A test just past 6 minutes would pin the limit down.
+  1.8 s. Confirmed 2026-12-05: 6.5 minutes after a power press, a
+  20-second scan missed the button.
+- **A function press also restarts advertising.** Confirmed 2026-12-05 on
+  USB power: after 7 minutes with no press or connection, a scan started,
+  the owner pressed function once, and the scan found the button after
+  10 s. So an app can ask the user to press either button.
 
 ## GATT services and characteristics
 
@@ -551,9 +567,9 @@ App name: `STATIC_SERVICE`.
 | Short name | Properties | Value read | App name | Notes |
 | --- | --- | --- | --- | --- |
 | b0001 | read | `4a` (74) | `BEAMS_COUNT` | Number of images. Matches `numImages` |
-| b0002 | write | | `BEAM_INDEX` | Write an index (1 byte) to choose which image `b0003` reports |
-| b0003 | read | `ff` × 8 | `BEAM_ID_AT_INDEX` | Content ID of the image at the chosen index |
-| b0004 | write | | `REMOVE_BEAM` | **Deletes an image** |
+| b0002 | write | | `BEAM_INDEX` | Write an index (1 byte) to choose which image `b0003` reports. From the firmware: sets an index in RAM only (command 12), and rejects indexes of 112 or more. Guess: the index counts storage slots, so empty ones read `ff` × 8 |
+| b0003 | read | `ff` × 8 | `BEAM_ID_AT_INDEX` | Content ID of the image at the chosen index (firmware command 13) |
+| b0004 | write | | `REMOVE_BEAM` | **Deletes an image** (firmware command 1, which logs `Deleting image...`) |
 | b0005 | write | | None | Not used by the app |
 | b0006 | read, write | `00` × 8 | None | Not used by the app |
 
