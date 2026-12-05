@@ -19,7 +19,7 @@ What a Mac app can do with the button, as of 2026-12-05:
 | Delete a GIF (d0004) | Confirmed | [Deleting content](#deleting-content) |
 | Delete a single image (b0004) | From the app, untested | |
 | Create a slideshow (c service) | Untested; sequence not yet extracted from the app | |
-| List content over BLE (b0001–b0003, d0001–d0003) | From the app and the firmware, untested | Needed for the app's content list. Writing b0002 only selects an index in RAM. See [Service B](#service-b-5e820000-db47-421a-99df-ce241f539bb9-images) |
+| List content over BLE (b0001–b0003, d0001–d0005) | Confirmed | `tools/beam_list.py`. See [Listing content](#listing-content) |
 | Change settings (brightness, auto dim, auto off, dim level) | Untested | Units from the firmware: seconds |
 | Work on battery power | Untested | All tests so far ran on USB power |
 | Reclaim the 35 orphaned slots | No method yet | [Orphaned slots](#orphaned-slots) |
@@ -43,6 +43,8 @@ What a Mac app can do with the button, as of 2026-12-05:
   that advertising stops by 6.5 minutes. Confirmed three firmware
   predictions about the buttons. Found in the firmware that b0002 and
   d0002 only select an index in RAM, so listing content is safe to test.
+  Wrote `tools/beam_list.py` and listed all stored images and GIF clips
+  over BLE; the list matched factory menu option 15.
 
 ## Open questions and planned tests
 
@@ -58,50 +60,45 @@ the owner's approval and record the result in the matching section.
 ### Content management
 
 3. **Show older content by ID:** write an existing image's ID to a0001.
-4. **List content over BLE:** for each index from 0 to 111, write it to
-   b0002 and read b0003; skip `ff` × 8. Repeat with d0002/d0003 for GIF
-   clips, and compare with factory menu option 15. The writes only select
-   an index in RAM (from the firmware), but they're Bluetooth writes, so
-   they need approval.
-5. **Delete a single image** with b0004. Deletes content: needs approval.
-6. **Create a slideshow:** extract the sequence from the app's code, add it
+4. **Delete a single image** with b0004. Deletes content: needs approval.
+5. **Create a slideshow:** extract the sequence from the app's code, add it
    to `tools/beam_upload.py` as a plan, then test.
-7. **Upload speed:** time a single image and a 10-frame GIF.
-8. **What a0008 (`ACTIVE_ID`) holds.** It read `00 00 00 00 19 00 00 00`
+6. **Upload speed:** time a single image and a 10-frame GIF.
+7. **What a0008 (`ACTIVE_ID`) holds.** It read `00 00 00 00 19 00 00 00`
    in every read so far, whatever was on screen.
-9. **Setting the clock.** The config dump shows a date in 2000. Find
+8. **Setting the clock.** The config dump shows a date in 2000. Find
    whether any characteristic sets it, and whether it matters.
 
 ### Settings
 
-10. **Settings round trip:** read, change, and restore a000b (auto dim),
+9. **Settings round trip:** read, change, and restore a000b (auto dim),
     a000c (auto off), a000a (dim level), a0002 (brightness), and a0005
     (idle seconds). Confirm the units are seconds and see the effect.
 
 ### Firmware predictions to confirm
 
-11. **A quick double press of power switches to the dim level and back.**
+10. **A quick double press of power switches to the dim level and back.**
     No visible change on 2026-12-05, but the dim level (57) is close to the
     brightness (70). Retest with a000a set to 10, then restore 57. That's a
     Bluetooth write, so it needs approval.
-12. **A 3-second function hold switches to a slideshow.** It did nothing on
+11. **A 3-second function hold switches to a slideshow.** It did nothing on
     2026-12-05, as the firmware predicts with no slideshows stored. Retest
     after creating a slideshow.
 
 ### Storage cleanup and rescue
 
-13. **Reclaim orphaned slots.** Options: factory menu option 7 (erases all
+12. **Reclaim orphaned slots.** Options: factory menu option 7 (erases all
     user images; needs approval and a backup plan), or the desktop app's
     USB `CleanUp` command once its encoding is decoded.
-14. **Decode the desktop app's USB command set.** It might also list or
+13. **Decode the desktop app's USB command set.** It might also list or
     read images (`ReadImages`), which would allow copying photos off the
     button.
 
 ### Lower priority
 
-15. **What restarted the button after a long power hold on USB,** and which
+14. **What restarted the button after a long power hold on USB,** and which
     step of the dark-display recovery mattered. Risky to repeat.
-16. **How `0xDEADBEEF` leads to DFU mode,** and how to leave DFU mode
+15. **How `0xDEADBEEF` leads to DFU mode,** and how to leave DFU mode
     safely. Only needed for firmware work.
 
 ## Hardware
@@ -566,8 +563,8 @@ App name: `STATIC_SERVICE`.
 
 | Short name | Properties | Value read | App name | Notes |
 | --- | --- | --- | --- | --- |
-| b0001 | read | `4a` (74) | `BEAMS_COUNT` | Number of images. Matches `numImages` |
-| b0002 | write | | `BEAM_INDEX` | Write an index (1 byte) to choose which image `b0003` reports. From the firmware: sets an index in RAM only (command 12), and rejects indexes of 112 or more. Guess: the index counts storage slots, so empty ones read `ff` × 8 |
+| b0001 | read | `4a` (74) | `BEAMS_COUNT` | Number of image frames, counting every GIF frame. Matches `numImages`. Read `31` (49) on 2026-12-05 |
+| b0002 | write | | `BEAM_INDEX` | Write a position (1 byte) in the frame list to choose what `b0003` reports. Sets an index in RAM only (firmware command 12), and the firmware rejects 112 or more. Confirmed 2026-12-05. See [Listing content](#listing-content) |
 | b0003 | read | `ff` × 8 | `BEAM_ID_AT_INDEX` | Content ID of the image at the chosen index (firmware command 13) |
 | b0004 | write | | `REMOVE_BEAM` | **Deletes an image** (firmware command 1, which logs `Deleting image...`) |
 | b0005 | write | | None | Not used by the app |
@@ -596,10 +593,10 @@ App name: `GIF_SERVICE`.
 | Short name | Properties | Value read | App name | Notes |
 | --- | --- | --- | --- | --- |
 | d0001 | read | `06` (6) | `GIF_COUNT` | Matches `numGifClipEntities` |
-| d0002 | write | | `GIF_INSTANCE_INDEX` | |
+| d0002 | write | | `GIF_INSTANCE_INDEX` | Write a GIF clip instance (1 byte) to choose what d0003 and d0005 report. Confirmed 2026-12-05 |
 | d0003 | read, write | `1a 6d 02 00 00 00 00 00` | `GIF_ID` | Content ID. Written before a GIF upload. Read back as clip 6's ID |
 | d0004 | write | | `DELETE_GIF` | **Deletes a GIF clip** |
-| d0005 | read, write | `0d` (13) | `FRAME_COUNT` | Written before a GIF upload. Read back as clip 6's frame count |
+| d0005 | read, write | `0d` (13) | `FRAME_COUNT` | Written before a GIF upload. Reads the frame count of the clip chosen with d0002 (confirmed 2026-12-05) |
 | d0006 | write | | None | Not used by the app |
 | d0007 | read, write | `ff` × 8 | None | Not used by the app |
 
@@ -768,6 +765,34 @@ After three clips were deleted to free space, `tools/beam_upload.py` sent
 second each, in order and upright. Confirmed over USB: the clip took the
 freed entry at index 0, with its 3 frames in slots 42, 43, and 52. So the
 button reuses the lowest erased slots and the lowest free clip entry.
+
+### Listing content
+
+Confirmed 2026-12-05 with `tools/beam_list.py` on USB power, and checked
+against factory menu option 15:
+
+- **Images (b service):** b0001 gives the number of frames in the button's
+  image list, which holds every single image and every GIF frame. For each
+  position from 0 to b0001 − 1, write the position (1 byte) to b0002 and
+  read the 8-byte content ID from b0003. The order matches the
+  `[Images] flashSlots` list in the USB dump, and each clip's frames are
+  next to each other. Positions past the end read `ff` × 8.
+- **GIF clips (d service):** d0002 takes a clip instance from 0 to 21, the
+  `GIFClip[nn]` numbers in the USB dump. d0003 then gives the clip's ID and
+  d0005 its frame count. Empty instances read `ff` × 8. d0001 holds the
+  clip count minus one.
+- **Telling single images from GIF frames:** an ID in the image list that
+  isn't a GIF clip ID is a single image.
+
+The listing on 2026-12-05 found 49 frames: three single images (one frame
+each) and five GIF clips with 3, 6, 8, 13, and 16 frames. GIF instances 1
+and 2 were empty. Each clip's frame count in d0005 matched the number of
+its frames in the image list and the USB dump. The orphaned slots don't
+appear in either list.
+
+Each write and read pair took about 0.15 s, so a full listing of 112
+positions and 112 clip instances took about 20 s. An app can stop at
+position b0001 − 1 and save most of that time.
 
 ### Deleting content
 
