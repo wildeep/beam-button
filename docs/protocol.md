@@ -53,6 +53,38 @@ What a Mac app can do with the button, as of 2026-12-05:
 Ordered by how much each one matters for the Mac app. Run each test with
 the owner's approval and record the result in the matching section.
 
+### Capabilities to explore before app work
+
+Added 2026-12-05: the owner wants a full picture of what the button can do
+before the Mac app is designed. These come before the numbered list below.
+
+- **A. Button presses reported to the Mac.** The firmware sends events for
+  presses (`entityMgmtSendEvent`). Subscribe to a0008 and f0002
+  notifications while pressing each button. Subscribing writes only a
+  notification descriptor.
+- **B. SOS and display flashing (f service).** From the firmware: after a
+  panic trigger, a first write to f0001 flashes the display red and white,
+  and a second flashes it green and white. Panic is turned on with a000e.
+  Find whether the Mac can trigger the flashing, for alerts.
+- **C. Content limits.** From the dump layout: up to 24 frames per GIF
+  clip, 22 clip instances, and 56 slideshows. Find the total slot count,
+  the largest JPEG a slot holds, the frame rate of GIF playback, and
+  whether a GIF can set per-frame delays.
+- **D. Slideshows and the charging screen.** Extract the c-service
+  sequence from the app; test the slide interval (c0008) and the charging
+  screen (c0009, which disconnects when read).
+- **E. Settings and sensors.** Brightness, auto dim, auto off, dim level,
+  idle seconds, and whether the light sensor adjusts brightness.
+- **F. Battery and charging.** Battery life, what shows while charging,
+  and whether the battery level (2a19) is accurate.
+- **G. The accelerometer.** The firmware only identifies and turns it on
+  (`accelerometerWhoAmI`, `accelerometerEnable`). Guess: no feature uses
+  it.
+- **H. The USB command set.** The desktop app's commands might upload,
+  read back, or clean up images over USB, without Bluetooth.
+- **I. Unused characteristics:** a000d, b0005, b0006, c0005, d0006, and
+  d0007. Find their handlers in the firmware.
+
 ### Connection and advertising
 
 1. **Does a disconnect restart the 6-minute window?** The firmware suggests
