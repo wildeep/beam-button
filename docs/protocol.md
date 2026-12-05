@@ -58,10 +58,11 @@ the owner's approval and record the result in the matching section.
 Added 2026-12-05: the owner wants a full picture of what the button can do
 before the Mac app is designed. These come before the numbered list below.
 
-- **A. Button presses reported to the Mac.** The firmware sends events for
-  presses (`entityMgmtSendEvent`). Subscribe to a0008 and f0002
-  notifications while pressing each button. Subscribing writes only a
-  notification descriptor.
+- **A. Button presses reported to the Mac.** Answered 2026-12-05:
+  ordinary presses aren't sent over BLE. See
+  [Button presses over BLE](#button-presses-over-ble). Open follow-ups:
+  whether polling a0001 catches function presses, and whether a panic
+  hold (with a000e on) notifies f0002.
 - **B. SOS and display flashing (f service).** From the firmware: after a
   panic trigger, a first write to f0001 flashes the display red and white,
   and a second flashes it green and white. Panic is turned on with a000e.
@@ -98,7 +99,9 @@ before the Mac app is designed. These come before the numbered list below.
 4. **Upload speed:** time a 10-frame GIF. A single 8 KB image took about
    6 s from the transfer request to the end (2026-12-05).
 5. **What a0008 (`ACTIVE_ID`) holds.** It read `00 00 00 00 19 00 00 00`
-   in every read so far, whatever was on screen.
+   in every read so far, whatever was on screen. From the firmware, it's
+   set only by the slideshow and no-content display handlers; see
+   [Button presses over BLE](#button-presses-over-ble).
 6. **Setting the clock.** The config dump shows a date in 2000. Find
    whether any characteristic sets it, and whether it matters.
 
@@ -406,6 +409,31 @@ count first and returns if it's below 1. Otherwise it sends firmware
 command 2 (show content), not command 1 (delete), so holding function is
 safe. Confirmed on 2026-12-05 that a 3-second power hold turns the display
 off on USB.
+
+### Button presses over BLE
+
+Confirmed 2026-12-05 on USB power: with notifications on for a0008 and
+f0002, none arrived for a power press, a function press, a function double
+press, a 3-second function hold, or a power double press.
+
+From the firmware, which explains this:
+
+- `entityMgmtSendEvent` only adds the event to an internal queue for the
+  firmware's own state machine. It doesn't touch BLE.
+- Only three functions send notifications: one for the a service, one for
+  e0001 (transfers), and one for the f service.
+- The a-service one updates a0008 with 8 bytes about the content being
+  shown, and notifies only from the display handlers for slideshows and
+  for the case where no content is active. Guess: a0008 notifies when a
+  slideshow moves to its next slide. The bytes come from a slot-header
+  lookup, so a0008 probably describes the slide, not the button.
+- The f-service one is called from the panic code. Guess: with panic
+  turned on (a000e), a long function hold notifies f0002. That's the only
+  press the Mac could hear about directly.
+
+A function press changes the content on screen, and a0001 reads back the
+ID on screen. Guess: a Mac that stays connected and reads a0001 every
+second or so can detect next and previous presses that way.
 
 ### Holding power
 
