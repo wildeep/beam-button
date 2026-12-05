@@ -63,14 +63,12 @@ before the Mac app is designed. These come before the numbered list below.
   function presses. See
   [Button presses over BLE](#button-presses-over-ble). Open follow-up:
   whether a panic hold (with a000e on) notifies f0002.
-- **B. SOS and display flashing (f service).** From the firmware: after a
-  panic trigger, a first write to f0001 flashes the display red and white,
-  and a second flashes it green and white. Panic is turned on with a000e.
-  Find whether the Mac can trigger the flashing, for alerts.
-- **C. Content limits.** From the dump layout: up to 24 frames per GIF
-  clip, 22 clip instances, and 56 slideshows. Find the total slot count,
-  the largest JPEG a slot holds, the frame rate of GIF playback, and
-  whether a GIF can set per-frame delays.
+- **B. SOS and display flashing (f service).** Mapped in the firmware
+  2026-12-05; see [SOS mode](#sos-mode). The Mac can't start the flashing
+  on its own: it needs a long function hold first. Tests to run are
+  listed there.
+- **C. Content limits.** Mostly answered from the firmware 2026-12-05; see
+  [Content limits](#content-limits). Tests to run are listed there.
 - **D. Slideshows and the charging screen.** Extract the c-service
   sequence from the app; test the slide interval (c0008) and the charging
   screen (c0009, which disconnects when read).
@@ -289,6 +287,42 @@ Whether the button stores the JPEG or decodes it first is unknown.
 `0x0269a6`, `0x0269a8`, and `0x026d1a`. Frames of one clip share the clip's
 ID. The official app or its server probably assigned them.
 
+### Content limits
+
+From the firmware, 2026-12-05, unless marked otherwise:
+
+| Limit | Value | Source |
+| --- | --- | --- |
+| Slot size | 512 KB | Confirmed (USB dump) |
+| Slots for user content | 112 (slots 16–127) | Guess: matches the image-list limit of 112 entries |
+| Entries in the image list | 112 | Firmware: b0002 rejects 112 or more |
+| GIF clips | 22 | Confirmed (USB dump) |
+| Frames per GIF clip | 2 to 24 | Firmware: start transfer rejects other counts |
+| Slideshows | 56 | Confirmed (USB dump) |
+| Largest single image file | 520,192 bytes (under `0x7f001`) | Firmware: start transfer rejects larger files |
+| Frame duration | Per frame, in units of 10 ms, up to 655 s | Firmware and the app's message format |
+
+The button decodes each JPEG when it arrives (`decompressing all %d bytes
+as JPEG`) and probably stores the decoded pixels. A 400×400 image at 3
+bytes per pixel is 480,000 bytes, which fits a 512 KB slot. If so, JPEG
+quality doesn't change how much content fits: every frame takes one slot,
+so the button holds about 112 frames in all, shared by images and GIF
+frames.
+
+The start transfer message comes in three lengths: 14 bytes (single
+image), 15 bytes (adds a frame number), and 17 bytes (adds a frame number
+and a 2-byte duration). The upload tool already sends the 17-byte form
+for GIF frames, with each frame's duration from the GIF.
+
+Tests to run:
+
+1. Upload a GIF whose frames have very different durations (for example
+   0.2 s and 2 s), and check that the button follows them.
+2. Find the fastest frame rate the button can play: upload a GIF with
+   20 ms frames and time a loop.
+3. Upload an image that isn't 400×400, and a progressive JPEG, to see
+   what the decoder accepts.
+
 ### Config dump
 
 From option 16, run 2026-12-03. The button also prints its Bluetooth MAC
@@ -440,6 +474,53 @@ up within a second. "Next" follows the order of the image list (see
 previous item. So a connected Mac can tell what the user switched to,
 though it can't tell a press from a switch made by another device or a
 slideshow.
+
+### SOS mode
+
+From the firmware, 2026-12-05. Not yet tested.
+
+The SOS ("panic") feature is a state machine with six states:
+
+| State | Meaning |
+| --- | --- |
+| Idle | SOS is off |
+| Wait for button | SOS is on, waiting for a long function hold |
+| Wait for delivered 1 | The hold happened; notifying the phone |
+| Flash red/white | The phone acknowledged once |
+| Wait for delivered 2 | Waiting for the second acknowledgment |
+| Flash green/white | The phone acknowledged twice |
+
+How it runs:
+
+1. Writing `01` to a000e turns SOS on (Idle → Wait for button). Writing
+   `00` turns it off, from any state, and stops its timers. The handler
+   doesn't save the setting. Guess: SOS is off again after a restart.
+2. Holding function for 9 seconds (the 3-second hold plus the 6-second
+   panic timer) sends f0002 a notification with the value `01`. If no
+   acknowledgment comes, a timer resends it, counting `02` and `03`, and
+   then gives up and goes back to waiting for a hold.
+3. Any write to f0001 (`PANIC_DELIVERED`) acknowledges. The first flashes
+   the display red and white, and the second green and white. Each flash
+   is three cycles of 500 ms color and 500 ms white, about 3 seconds.
+   After the green flash, the display returns to its content, and SOS
+   waits for the next hold.
+4. f0003 (`PANIC_FLASHING`) turns the colors on (`01`, the value read) or
+   off (`00`). With `00`, the states and timing are the same but the
+   display doesn't change color.
+
+A write to f0001 does nothing unless a hold started the sequence, so the
+Mac can't flash the display by itself. The timer lengths weren't found.
+
+What this allows: a 9-second function hold is the one press that reaches
+the Mac directly, and the Mac can confirm it by flashing the display.
+
+Tests to run (each needs approval):
+
+1. Write `01` to a000e, hold function for 9 seconds while watching f0002,
+   and confirm the `01` notification. Then let it time out and note how
+   long each resend takes.
+2. Repeat, and write to f0001 twice to see both flashes.
+3. Write `00` to a000e, and confirm that a 9-second hold does nothing.
 
 ### Holding power
 
