@@ -790,7 +790,7 @@ and 2 were empty. Each clip's frame count in d0005 matched the number of
 its frames in the image list and the USB dump. The orphaned slots don't
 appear in either list.
 
-Each write and read pair took about 0.15 s, so a full listing of 112
+Each index took under 0.1 s, so a full listing of 112
 positions and 112 clip instances took about 20 s. An app can stop at
 position b0001 − 1 and save most of that time.
 
