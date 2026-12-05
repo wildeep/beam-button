@@ -63,10 +63,10 @@ before the Mac app is designed. These come before the numbered list below.
   function presses. See
   [Button presses over BLE](#button-presses-over-ble). Open follow-up:
   whether a panic hold (with a000e on) notifies f0002.
-- **B. SOS and display flashing (f service).** Mapped in the firmware
-  2026-12-05; see [SOS mode](#sos-mode). The Mac can't start the flashing
-  on its own: it needs a long function hold first. Tests to run are
-  listed there.
+- **B. SOS and display flashing (f service).** Answered 2026-12-05; see
+  [SOS mode](#sos-mode). A 9-second function hold reaches the Mac, and the
+  Mac can answer with two flashes. The Mac can't start the flashing on
+  its own. Open: whether f0003 = `00` turns the colors off.
 - **C. Content limits.** Mostly answered from the firmware 2026-12-05; see
   [Content limits](#content-limits). Tests to run are listed there.
 - **D. Slideshows and the charging screen.** Extract the c-service
@@ -477,7 +477,8 @@ slideshow.
 
 ### SOS mode
 
-From the firmware, 2026-12-05. Not yet tested.
+From the firmware, 2026-12-05. Tested the same day on USB power with
+`tools/beam_sos.py`; results are below the description.
 
 The SOS ("panic") feature is a state machine with six states:
 
@@ -509,18 +510,24 @@ How it runs:
    display doesn't change color.
 
 A write to f0001 does nothing unless a hold started the sequence, so the
-Mac can't flash the display by itself. The timer lengths weren't found.
+Mac can't flash the display by itself. The resend timer is about 2 s (confirmed).
 
 What this allows: a 9-second function hold is the one press that reaches
 the Mac directly, and the Mac can confirm it by flashing the display.
 
-Tests to run (each needs approval):
+**Test results (confirmed 2026-12-05):**
 
-1. Write `01` to a000e, hold function for 9 seconds while watching f0002,
-   and confirm the `01` notification. Then let it time out and note how
-   long each resend takes.
-2. Repeat, and write to f0001 twice to see both flashes.
-3. Write `00` to a000e, and confirm that a 9-second hold does nothing.
+1. With a000e = `01`, a 10-second function hold sent f0002 `01`. With no
+   answer, the button resent `02` 2.0 s later and `03` 2.1 s after that,
+   then stopped.
+2. Answering the first notification with a write of `01` to f0001 flashed
+   the display red and white. A second write 5 s later flashed it green
+   and white. The display then returned to its content.
+3. With a000e = `00`, a 10-second function hold sent nothing and changed
+   nothing on the display.
+
+Not yet tested: f0003 = `00` (flashing without colors), and whether SOS
+stays on after a restart.
 
 ### Holding power
 
