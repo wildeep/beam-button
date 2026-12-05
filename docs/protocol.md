@@ -59,10 +59,10 @@ Added 2026-12-05: the owner wants a full picture of what the button can do
 before the Mac app is designed. These come before the numbered list below.
 
 - **A. Button presses reported to the Mac.** Answered 2026-12-05:
-  ordinary presses aren't sent over BLE. See
-  [Button presses over BLE](#button-presses-over-ble). Open follow-ups:
-  whether polling a0001 catches function presses, and whether a panic
-  hold (with a000e on) notifies f0002.
+  ordinary presses aren't sent over BLE, but polling a0001 detects
+  function presses. See
+  [Button presses over BLE](#button-presses-over-ble). Open follow-up:
+  whether a panic hold (with a000e on) notifies f0002.
 - **B. SOS and display flashing (f service).** From the firmware: after a
   panic trigger, a first write to f0001 flashes the display red and white,
   and a second flashes it green and white. Panic is turned on with a000e.
@@ -431,9 +431,15 @@ From the firmware, which explains this:
   turned on (a000e), a long function hold notifies f0002. That's the only
   press the Mac could hear about directly.
 
-A function press changes the content on screen, and a0001 reads back the
-ID on screen. Guess: a Mac that stays connected and reads a0001 every
-second or so can detect next and previous presses that way.
+**Detecting function presses by polling a0001.** Confirmed 2026-12-05 on
+USB power: reading a0001 once a second while connected showed every
+change. Three single presses moved `0x269a4` → `0x269a9` → `0x269ac` →
+`0x269ab`, and a double press went back to `0x269ac`. Each change showed
+up within a second. "Next" follows the order of the image list (see
+[Listing content](#listing-content)), and a double press goes to the
+previous item. So a connected Mac can tell what the user switched to,
+though it can't tell a press from a switch made by another device or a
+slideshow.
 
 ### Holding power
 
