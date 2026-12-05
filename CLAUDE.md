@@ -35,6 +35,8 @@ Never do these without the user's explicit approval in the current session:
 - Factory menu options **1** (Enter MAC Address), **11** (Enter DSN), **12**
   (Enter PSN): overwrite identity data.
 - Factory menu option **7** (Erase User Images).
+- Factory menu option **13** (Set Brightness) with any value other than 0
+  to 100: the firmware also accepts 222, the erase value.
 - Factory menu option **8** (Transition to DFU Mode): firmware-update mode,
   exit method unknown.
 - Any write to Bluetooth service `5cee0000-f17a-43c4-b4c6-1771fca1bc8f`:

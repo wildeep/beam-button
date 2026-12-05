@@ -82,8 +82,11 @@ before the Mac app is designed. These come before the numbered list below.
 - **G. The accelerometer.** The firmware only identifies and turns it on
   (`accelerometerWhoAmI`, `accelerometerEnable`). Guess: no feature uses
   it.
-- **H. The USB command set.** The desktop app's commands might upload,
-  read back, or clean up images over USB, without Bluetooth.
+- **H. The USB command set.** Answered 2026-12-05 from the app and the
+  firmware: the app's packet format is decoded, but firmware 1.5.88
+  probably doesn't handle it, so there's no USB route for uploads,
+  cleanup, or copying images off. See
+  [Desktop app USB packets](#desktop-app-usb-packets).
 - **I. Unused characteristics:** a000d, b0005, b0006, c0005, d0006, and
   d0007. Find their handlers in the firmware.
 
@@ -122,12 +125,14 @@ before the Mac app is designed. These come before the numbered list below.
 
 ### Storage cleanup and rescue
 
-9. **Reclaim orphaned slots.** Options: factory menu option 7 (erases all
-    user images; needs approval and a backup plan), or the desktop app's
-    USB `CleanUp` command once its encoding is decoded.
-10. **Decode the desktop app's USB command set.** It might also list or
-    read images (`ReadImages`), which would allow copying photos off the
-    button.
+9. **Reclaim orphaned slots.** The only known method is factory menu
+    option 7, which erases all user content (needs approval, and the
+    owner's original files to upload again). The desktop app's `CleanUp`
+    command probably isn't available on firmware 1.5.88. Still to check:
+    whether any firmware path erases slots by their header ID.
+10. **Confirm that the button ignores desktop app packets.** Send one
+    Ping packet (`07 07 00 04 01 bf 79 92`) over USB, then a line ending
+    to clear the menu's input. Low risk, but needs approval.
 
 ### Lower priority
 
@@ -210,7 +215,7 @@ Risk of each option, judged from its name only:
 | Risk | Options | Why |
 | --- | --- | --- |
 | Read-only (probably safe) | 2, 3, 4, 6, 9, 14, 15, 16 | Tests and dumps |
-| Changes the display only | 5, 10, 13 | Shows images or sets brightness |
+| Changes the display only | 5, 10, 13 | Shows images or sets brightness. **Option 13 also accepts 222**, which over BLE is the erase command (from the firmware, 2026-12-05). Enter only 0 to 100 |
 | **Don't use** | 1, 11, 12 | Overwrites the Bluetooth MAC address or serial numbers (DSN, PSN) |
 | **Don't use** | 7 | Erases stored images |
 | **Don't use yet** | 8 | Firmware-update mode; the way back out is unknown. Holding both buttons while the button starts on USB power does the same (from the firmware) |
@@ -387,13 +392,62 @@ its contents:
   BEAM's API (`api.beamauthentic.com`) or asks for one. On 2026-12-03 the API
   didn't respond and `business.beamauthentic.com/settings` returned 404, so
   the official way to get the firmware is gone.
-- **The app has a USB command set** separate from the factory menu. Its
-  command names include transfer, next part, end transfer, cancel upload,
-  delete, erase content, clean up, activate, free slots, read images, read
-  GIFs, read slideshow, read log, read battery, brightness, dim level,
-  charging display, firmware version, MAC address, serial numbers, and open
-  DFU. How they're encoded is unknown; the app's code would show it.
-  `CleanUp` might be what clears orphaned slots. Guess.
+- **The app has a USB command set** separate from the factory menu. See
+  [Desktop app USB packets](#desktop-app-usb-packets).
+- **For this button, the app uses the factory menu.** It finds options by
+  matching menu text: `(\d+). Dump Config`, `(\d+). Show Software
+  Version`, and `(\d+). Transition to DFU Mode`, and reads the MAC
+  address, advertising name, and firmware version from the replies.
+
+### Desktop app USB packets
+
+Decoded 2026-12-05 from the Mac app's code (`MAC-Beam-1.0.95`, which kept
+its C++ symbols). Not tested on the button.
+
+Each command is a class with a `commandCode()`. The packet
+(`RPCCommand::commandPackage`) is:
+
+| Bytes | Value |
+| --- | --- |
+| 1 | `07` (the RPC marker, `rpcCommandId`) |
+| 1 | Command code |
+| 1 | `00` |
+| 1 | Length: data length + 4 |
+| n | Data |
+| 4 | Checksum, little-endian. The app pads the packet to a multiple of 4 and works on 32-bit words. Guess: the same STM32 CRC as BLE uploads |
+
+Packets are at most 64 bytes; longer data goes in follow-up packets. A
+reply is complete when its length equals byte 3 plus 4.
+
+| Code | Command | Code | Command |
+| --- | --- | --- | --- |
+| 1 | Read images | 15 | Read device serial |
+| 2 | Read GIFs | 16 | Read plant number |
+| 3 | Read slideshow | 17 | Clean up (waits up to 180 s) |
+| 4 | Read slideshow images | 18 | Cancel upload |
+| 5 | End transfer, next part | 19 | Set charging display |
+| 6 | Read MAC address | 20 | Read brightness |
+| 7 | Ping, delete | 21 | Set brightness |
+| 8 | Activate | 24 | Read dim level |
+| 9 | Read name | 25 | Set dim level |
+| 10 | Read firmware version | 30 | Transfer |
+| 11 | Free slots | 31 | Open DFU |
+| 12 | Read log | 32 | Read battery |
+| 13 | Erase content | | |
+| 14 | Read board ID | | |
+
+"Read images" returns content IDs (`toUuidsList`), not image data, so even
+where it works it wouldn't copy images off the button.
+
+**Firmware 1.5.88 probably doesn't handle these packets (from the
+firmware, 2026-12-05).** Its USB code is only the factory menu
+(`CDC_RunMenuStateMachine`), and its upload engine is called only from the
+BLE e0001 handler. No other code reaches it. The app's error messages match
+the BLE upload errors, which suggests the same engine sits behind both in
+firmware that has the USB packets. Guess: those packets belong to other
+firmware, such as a business model or a later version. The app asks for a
+firmware upgrade when the button reports a version below a minimum from
+BEAM's server.
 
 **Firmware files are still online.** The Internet Archive saved a listing of
 `firmware.beamauthentic.com` from August 17, 2019. It lists firmware files
