@@ -46,7 +46,10 @@ What a Mac app can do with the button, as of 2026-12-05:
   Wrote `tools/beam_list.py` and listed all stored images and GIF clips
   over BLE; the list matched factory menu option 15. Showed older content
   by writing its ID to a0001. Uploaded a test image and deleted it with
-  b0004, which freed its slot.
+  b0004, which freed its slot. Confirmed that button presses aren't sent
+  over BLE, but polling a0001 detects function presses. Tested the SOS
+  sequence end to end. Measured content limits: 112 frames, 400×400 JPEGs
+  only, per-frame durations, and about 8 frames per second at most.
 
 ## Open questions and planned tests
 
@@ -67,8 +70,8 @@ before the Mac app is designed. These come before the numbered list below.
   [SOS mode](#sos-mode). A 9-second function hold reaches the Mac, and the
   Mac can answer with two flashes. The Mac can't start the flashing on
   its own. Open: whether f0003 = `00` turns the colors off.
-- **C. Content limits.** Mostly answered from the firmware 2026-12-05; see
-  [Content limits](#content-limits). Tests to run are listed there.
+- **C. Content limits.** Answered 2026-12-05 from the firmware and tests;
+  see [Content limits](#content-limits).
 - **D. Slideshows and the charging screen.** Extract the c-service
   sequence from the app; test the slide interval (c0008) and the charging
   screen (c0009, which disconnects when read).
@@ -94,45 +97,43 @@ before the Mac app is designed. These come before the numbered list below.
 
 3. **Create a slideshow:** extract the sequence from the app's code, add it
    to `tools/beam_upload.py` as a plan, then test.
-4. **Upload speed:** time a 10-frame GIF. A single 8 KB image took about
-   6 s from the transfer request to the end (2026-12-05).
-5. **What a0008 (`ACTIVE_ID`) holds.** It read `00 00 00 00 19 00 00 00`
+4. **What a0008 (`ACTIVE_ID`) holds.** It read `00 00 00 00 19 00 00 00`
    in every read so far, whatever was on screen. From the firmware, it's
    set only by the slideshow and no-content display handlers; see
    [Button presses over BLE](#button-presses-over-ble).
-6. **Setting the clock.** The config dump shows a date in 2000. Find
+5. **Setting the clock.** The config dump shows a date in 2000. Find
    whether any characteristic sets it, and whether it matters.
 
 ### Settings
 
-7. **Settings round trip:** read, change, and restore a000b (auto dim),
+6. **Settings round trip:** read, change, and restore a000b (auto dim),
     a000c (auto off), a000a (dim level), a0002 (brightness), and a0005
     (idle seconds). Confirm the units are seconds and see the effect.
 
 ### Firmware predictions to confirm
 
-8. **A quick double press of power switches to the dim level and back.**
+7. **A quick double press of power switches to the dim level and back.**
     No visible change on 2026-12-05, but the dim level (57) is close to the
     brightness (70). Retest with a000a set to 10, then restore 57. That's a
     Bluetooth write, so it needs approval.
-9. **A 3-second function hold switches to a slideshow.** It did nothing on
+8. **A 3-second function hold switches to a slideshow.** It did nothing on
     2026-12-05, as the firmware predicts with no slideshows stored. Retest
     after creating a slideshow.
 
 ### Storage cleanup and rescue
 
-10. **Reclaim orphaned slots.** Options: factory menu option 7 (erases all
+9. **Reclaim orphaned slots.** Options: factory menu option 7 (erases all
     user images; needs approval and a backup plan), or the desktop app's
     USB `CleanUp` command once its encoding is decoded.
-11. **Decode the desktop app's USB command set.** It might also list or
+10. **Decode the desktop app's USB command set.** It might also list or
     read images (`ReadImages`), which would allow copying photos off the
     button.
 
 ### Lower priority
 
-12. **What restarted the button after a long power hold on USB,** and which
+11. **What restarted the button after a long power hold on USB,** and which
     step of the dark-display recovery mattered. Risky to repeat.
-13. **How `0xDEADBEEF` leads to DFU mode,** and how to leave DFU mode
+12. **How `0xDEADBEEF` leads to DFU mode,** and how to leave DFU mode
     safely. Only needed for firmware work.
 
 ## Hardware
@@ -294,13 +295,15 @@ From the firmware, 2026-12-05, unless marked otherwise:
 | Limit | Value | Source |
 | --- | --- | --- |
 | Slot size | 512 KB | Confirmed (USB dump) |
-| Slots for user content | 112 (slots 16–127) | Guess: matches the image-list limit of 112 entries |
+| Slots for user content | 112 | Confirmed: with 77 frames stored and the 35 orphaned slots, uploads failed with `07` |
 | Entries in the image list | 112 | Firmware: b0002 rejects 112 or more |
 | GIF clips | 22 | Confirmed (USB dump) |
 | Frames per GIF clip | 2 to 24 | Firmware: start transfer rejects other counts |
 | Slideshows | 56 | Confirmed (USB dump) |
 | Largest single image file | 520,192 bytes (under `0x7f001`) | Firmware: start transfer rejects larger files |
-| Frame duration | Per frame, in units of 10 ms, up to 655 s | Firmware and the app's message format |
+| Frame duration | Per frame, in units of 10 ms, up to 655 s | Confirmed: 0.2 s and 2 s frames in one clip played as set |
+| Fastest playback | About 125 ms per frame (8 frames per second) | Confirmed: a 24-frame clip set to 20 ms per frame looped in about 3 s |
+| Image size | 400×400 only | Confirmed: 800×800 and 200×200 JPEGs were rejected |
 
 The button decodes each JPEG when it arrives (`decompressing all %d bytes
 as JPEG`) and probably stores the decoded pixels. A 400×400 image at 3
@@ -314,14 +317,32 @@ image), 15 bytes (adds a frame number), and 17 bytes (adds a frame number
 and a 2-byte duration). The upload tool already sends the 17-byte form
 for GIF frames, with each frame's duration from the GIF.
 
-Tests to run:
+**Test results (confirmed 2026-12-05, USB power):**
 
-1. Upload a GIF whose frames have very different durations (for example
-   0.2 s and 2 s), and check that the button follows them.
-2. Find the fastest frame rate the button can play: upload a GIF with
-   20 ms frames and time a loop.
-3. Upload an image that isn't 400×400, and a progressive JPEG, to see
-   what the decoder accepts.
+- **Per-frame durations work.** A 4-frame clip with frames of 0.2 s and
+  2 s showed each frame for its own time.
+- **Playback tops out at about 8 frames per second.** A 24-frame clip
+  with 20 ms frames looped about every 3 seconds, so about 125 ms per
+  frame. Shorter durations play at that speed. Guess: the limit is
+  reading a decoded frame (480 KB) from flash.
+- **Only 400×400 JPEGs are accepted.** An 800×800 and a 200×200 JPEG,
+  sent unchanged with `beam_upload.py --raw`, both got `11` after the
+  end transfer message. Nothing was stored: the counts didn't change. So
+  `11` probably means the JPEG couldn't be decoded or had the wrong size.
+- **Progressive JPEGs work.** A 400×400 progressive JPEG showed cleanly.
+- **The button doesn't rotate images.** The unrotated JPEG showed upside
+  down, so the sender must rotate each image 180°, as the upload tool
+  does.
+- **A full button answers `07`.** With every usable slot taken (77
+  frames plus the 35 orphaned slots), a start transfer got `07`, which
+  confirms that `07` means no usable slot. Deleting a 24-frame clip freed
+  24 slots right away.
+- **Deleting a clip that isn't on screen works with d0004,** and so does
+  b0004 for an image. After the tests, the counts returned to 49 frames
+  and 63 free slots.
+
+Upload times: a 4-frame clip took 28 s, and a 24-frame clip 162 s, about
+7 s per frame. A single image takes about 5 to 7 s.
 
 ### Config dump
 
@@ -909,8 +930,10 @@ its slots, and uploads then reuse them (confirmed; see
 [Deleting content](#deleting-content) and
 [First complete GIF upload](#first-complete-gif-upload)).
 
-**Notification codes (guess):** `00` means OK. `07` probably means no slot
-available. `0d`, `09`, and `10` came back for messages sent after a
+**Notification codes:** `00` means OK. `07` means no usable slot
+(confirmed 2026-12-05; see [Content limits](#content-limits)). `11` after
+end transfer probably means the JPEG couldn't be decoded, such as one that
+isn't 400×400 (confirmed for size). `0d`, `09`, and `10` came back for messages sent after a
 rejected start, so they probably mean "no transfer in progress" or similar.
 
 ### First complete GIF upload

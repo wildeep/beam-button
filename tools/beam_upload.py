@@ -313,11 +313,21 @@ def main():
     parser.add_argument("--segment-size", type=int, default=EXPECTED_SEGMENT_SIZE)
     parser.add_argument("--jpeg", help="save the (first) encoded JPEG here, to inspect it")
     parser.add_argument("--verbose", action="store_true", help="print every chunk")
+    parser.add_argument("--raw", action="store_true",
+                        help="send a JPEG file's bytes unchanged: no resize, rotation, "
+                             "or re-encoding (for testing what the decoder accepts)")
     parser.add_argument("--send", action="store_true",
                         help="really upload over Bluetooth (default: print the plan only)")
     args = parser.parse_args()
 
-    is_gif, frames = load_frames(args.image)
+    if args.raw:
+        with open(args.image, "rb") as f:
+            data = f.read()
+        if not data.startswith(b"\xff\xd8"):
+            sys.exit("--raw needs a JPEG file.")
+        is_gif, frames = False, [(data, 0)]
+    else:
+        is_gif, frames = load_frames(args.image)
     # Random IDs stay far above the official app's server IDs (around 0x026d1a).
     content_id = args.id if args.id is not None else secrets.randbits(31) | 0x80000000
     if not 0 < content_id < 2**64 - 1:
