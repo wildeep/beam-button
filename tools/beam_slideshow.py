@@ -10,7 +10,8 @@ app version 1.8.5):
     2. For each slide: write its position (1 byte) to c0006, then its
        content ID (8 bytes) to c0007.
     3. Write the seconds per slide (2 bytes) to c0008. The app never sends
-       less than 10.
+       less than 10. On firmware 1.5.88 the button keeps 10 whatever is
+       sent (tested 2026-12-05).
     4. Write the charging-screen ID (8 bytes) to c0009: one of the slides,
        or 0 for none. Don't read c0009: reading it disconnects the button.
     5. Write the current Unix time to a0007 (config ID), then the slideshow

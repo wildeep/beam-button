@@ -18,7 +18,7 @@ What a Mac app can do with the button, as of 2026-12-05:
 | Show content by ID (a0001) | Confirmed | Switches to any stored image or GIF clip. See [Showing content](#showing-content) |
 | Delete a GIF (d0004) | Confirmed | [Deleting content](#deleting-content) |
 | Delete a single image (b0004) | Confirmed | Frees the image's slot. See [Deleting content](#deleting-content) |
-| Create a slideshow (c service) | From the app, untested | `tools/beam_slideshow.py`. See [Slideshow sequence](#slideshow-sequence) |
+| Create and delete a slideshow (c service) | Confirmed, with a limit | The interval stays at 10 s whatever is written to c0008. `tools/beam_slideshow.py`. See [Slideshow sequence](#slideshow-sequence) |
 | List content over BLE (b0001–b0003, d0001–d0005) | Confirmed | `tools/beam_list.py`. See [Listing content](#listing-content) |
 | Change settings (brightness, auto dim, auto off, dim level) | Untested | Units from the firmware: seconds |
 | Work on battery power | Untested | All tests so far ran on USB power |
@@ -50,6 +50,9 @@ What a Mac app can do with the button, as of 2026-12-05:
   over BLE, but polling a0001 detects function presses. Tested the SOS
   sequence end to end. Measured content limits: 112 frames, 400×400 JPEGs
   only, per-frame durations, and about 8 frames per second at most.
+  Created, listed, and deleted a three-slide slideshow; a0008 notifies
+  each slide change. The slide interval stayed at 10 s whatever was
+  written to c0008.
 
 ## Open questions and planned tests
 
@@ -72,9 +75,11 @@ before the Mac app is designed. These come before the numbered list below.
   its own. Open: whether f0003 = `00` turns the colors off.
 - **C. Content limits.** Answered 2026-12-05 from the firmware and tests;
   see [Content limits](#content-limits).
-- **D. Slideshows and the charging screen.** Sequence extracted from the
-  app 2026-12-05; see [Slideshow sequence](#slideshow-sequence). Tests to
-  run are listed there.
+- **D. Slideshows and the charging screen.** Mostly answered 2026-12-05;
+  see [Slideshow sequence](#slideshow-sequence). Creating, playing,
+  listing, and deleting work. Open: why c0008 ignores every write (the
+  interval stays at 10 s), what the charging screen (c0009) does, and
+  whether a 3-second function hold starts a slideshow.
 - **E. Settings and sensors.** Brightness, auto dim, auto off, dim level,
   idle seconds, and whether the light sensor adjusts brightness.
 - **F. Battery and charging.** Battery life, what shows while charging,
@@ -98,12 +103,17 @@ before the Mac app is designed. These come before the numbered list below.
 
 ### Content management
 
-3. **Create a slideshow** with `tools/beam_slideshow.py`; see
-   [Slideshow sequence](#slideshow-sequence) for the tests.
-4. **What a0008 (`ACTIVE_ID`) holds.** It read `00 00 00 00 19 00 00 00`
-   in every read so far, whatever was on screen. From the firmware, it's
-   set only by the slideshow and no-content display handlers; see
-   [Button presses over BLE](#button-presses-over-ble).
+3. **Why c0008 ignores writes.** Writes of 3 and 15 (2 bytes) succeed but
+   c0008 still reads 10, and slides still change every 10.7 s. A 4-byte
+   write fails with `Invalid Attribute Value Length`. Selecting the
+   slideshow again with c0003 first made no difference. The STM32 handler
+   (`ENTITY_MGMT_SET_EXPRESSION_INTERVAL`) stores the value without a
+   minimum, so guess: the nRF52 side never forwards c0008 writes, or
+   fills in a fixed 10. Next step: find the STM32 code that receives the
+   c0008 write from the radio.
+4. **What a0008 (`ACTIVE_ID`) holds.** Answered for slideshows on
+   2026-12-05: it notifies the ID of each new slide. It read
+   `00 00 00 00 19 00 00 00` while single images and GIF clips were shown.
 5. **Setting the clock.** The config dump shows a date in 2000. Find
    whether any characteristic sets it, and whether it matters.
 
@@ -121,7 +131,7 @@ before the Mac app is designed. These come before the numbered list below.
     Bluetooth write, so it needs approval.
 8. **A 3-second function hold switches to a slideshow.** It did nothing on
     2026-12-05, as the firmware predicts with no slideshows stored. Retest
-    after creating a slideshow.
+    with a slideshow stored (not yet done).
 
 ### Storage cleanup and rescue
 
@@ -806,14 +816,14 @@ App name: `SLIDE_SHOW_SERVICE`.
 
 | Short name | Properties | Value read | App name | Notes |
 | --- | --- | --- | --- | --- |
-| c0001 | read | `fe` (-2) | `SLIDE_SHOW_INSTANCES` | Number of slideshows. Matches `numSlideShowEntities` |
+| c0001 | read | `fe` (-2) | `SLIDE_SHOW_INSTANCES` | Number of slideshows. `fe` before any slideshow was created, `01` with one, `00` after it was deleted (confirmed 2026-12-05) |
 | c0002 | write | | `SLIDE_SHOW_INSTANCES_IDLE` | |
 | c0003 | read, write | `ff` × 8 | `SLIDE_SHOW_UNIQUE_ID` | |
 | c0004 | write | | `SLIDE_REMOVE` | **Deletes a slideshow** |
 | c0005 | read | `00` | None | Not used by the app |
 | c0006 | write | | `SLIDE_SHOW_IMAGE_INDEX` | |
-| c0007 | read, write | `ff` × 8 | `SLIDE_SHOW_IMAGE_ID` | The app's UUID string for it has a typo (a leading `6`), so the app probably never reached it |
-| c0008 | read, write | `0a 00` (10) | `SLIDE_SHOW_EXPRESION_INTERVAL` | Seconds per slide. The app never sets less than 10 |
+| c0007 | read, write | `ff` × 8 | `SLIDE_SHOW_IMAGE_ID` | Content ID of the slide chosen with c0006. Works (confirmed 2026-12-05) |
+| c0008 | read, write | `0a 00` (10) | `SLIDE_SHOW_EXPRESION_INTERVAL` | Seconds per slide. Accepts only 2 bytes. Writes of 3 and 15 succeed but change nothing: it still reads 10 and slides still change every 10.7 s (confirmed 2026-12-05) |
 | c0009 | read, write | Reading disconnects | `SLIDE_SHOW_CHARGING_BEAM` | Content ID shown while charging. **Don't read** |
 
 ### Service D: `99ce0000-4d11-4477-b0fc-cf126889724c` (GIF clips)
@@ -938,7 +948,8 @@ message.
 ### Slideshow sequence
 
 From the Android app (`SlideShowContentUploadManager` and
-`ReadBeamContentHelper`, version 1.8.5), 2026-12-05. Not yet tested.
+`ReadBeamContentHelper`, version 1.8.5), 2026-12-05. Tested the same day
+with `tools/beam_slideshow.py`; see [Slideshow test results](#slideshow-test-results).
 
 A slideshow is a list of content IDs. Each slide is an ordinary stored
 image or GIF clip, uploaded first with the usual sequences (the app uploads
@@ -965,25 +976,45 @@ The app only puts GIF clips in a slideshow on firmware 1.4.2 or later
 
 **Listing slideshows (from the app):** read c0001 for the count. For each
 index, write it (1 byte) to c0002 (`SLIDE_SHOW_INSTANCES_IDLE`) and read
-the slideshow's ID from c0003. Guess: c0001 holds the count minus 2, as it
-reads `fe` (-2) with none stored.
+the slideshow's ID from c0003. c0001 reads `fe` (-2) before any slideshow
+was ever created, then the plain count (confirmed).
 
 **Deleting a slideshow (from the firmware):** writing its ID to c0004
 removes the slideshow's list but doesn't erase any slots, so its slides
 stay stored. If the slideshow was on screen, the button shows other content.
 
-Tests to run (each needs approval, and uses test content deleted
-afterward):
+#### Slideshow test results
 
-1. Upload three test images, then create a slideshow of them with a 10 s
-   interval. Check the order and timing, and what function presses do.
-2. Watch a0008 for a notification at each slide change (see
-   [Button presses over BLE](#button-presses-over-ble)).
-3. List the slideshow with c0001, c0002, and c0003.
-4. Try an interval under 10 s, such as 3 s, to see whether the firmware
-   accepts it.
-5. Delete the slideshow with c0004 and check that the images remain, then
-   delete them with b0004.
+On 2026-12-05, three 400×400 test images (red, green, and blue) were
+uploaded and put in slideshow `0x7e570030`. Everything was deleted
+afterward, and factory menu option 15 showed 49 images and 63 free slots,
+as before. Confirmed:
+
+- **Creating works.** After the sequence, c0001 read `01`, c0003 the
+  slideshow's ID, and the display played the slides in order, looping.
+- **a0001 reports the slide on screen,** not the slideshow's ID.
+- **a0008 notifies each slide change** with the new slide's ID (8 bytes).
+  A Mac can follow a slideshow without polling.
+- **Slides change every 10.7 s** with a 10 s interval: about 0.7 s goes to
+  loading each slide.
+- **A function press shows the next slide** and restarts the slide timer.
+  a0008 notifies the change.
+- **Listing:** writing 0 to c0002 then reading c0003 gave the slideshow's
+  ID. c0003 also held that ID from the creation writes, so this doesn't
+  yet prove that c0002 selects the entry.
+- **The interval can't be changed.** Creating the slideshow with 3 s, or
+  writing 3 or 15 to c0008 afterward, left c0008 at 10 and the timing at
+  10.7 s. See open question 3. From the firmware, the slide timer is
+  `now + interval × 1000` ms with no minimum, and one function treats an
+  interval of 5 specially.
+- **Deleting works.** c0004 with the slideshow's ID set c0001 to `00` and
+  c0003 to `ff` × 8. The three slides stayed stored as ordinary images,
+  and b0004 then deleted them.
+- **The global `secondsTIlNextExpression`** (factory menu option 16) read
+  `0x1e` (30) throughout, so it isn't the slideshow interval either.
+
+Not tested: the charging screen (c0009), GIF clips as slides, and a
+3-second function hold with a slideshow stored.
 
 ### First upload
 
