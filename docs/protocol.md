@@ -17,7 +17,7 @@ What a Mac app can do with the button, as of 2026-12-05:
 | Upload a GIF | Confirmed | [First complete GIF upload](#first-complete-gif-upload) |
 | Show content by ID (a0001) | Confirmed | Switches to any stored image or GIF clip. See [Showing content](#showing-content) |
 | Delete a GIF (d0004) | Confirmed | [Deleting content](#deleting-content) |
-| Delete a single image (b0004) | From the app, untested | |
+| Delete a single image (b0004) | Confirmed | Frees the image's slot. See [Deleting content](#deleting-content) |
 | Create a slideshow (c service) | Untested; sequence not yet extracted from the app | |
 | List content over BLE (b0001–b0003, d0001–d0005) | Confirmed | `tools/beam_list.py`. See [Listing content](#listing-content) |
 | Change settings (brightness, auto dim, auto off, dim level) | Untested | Units from the firmware: seconds |
@@ -45,7 +45,8 @@ What a Mac app can do with the button, as of 2026-12-05:
   d0002 only select an index in RAM, so listing content is safe to test.
   Wrote `tools/beam_list.py` and listed all stored images and GIF clips
   over BLE; the list matched factory menu option 15. Showed older content
-  by writing its ID to a0001.
+  by writing its ID to a0001. Uploaded a test image and deleted it with
+  b0004, which freed its slot.
 
 ## Open questions and planned tests
 
@@ -60,45 +61,45 @@ the owner's approval and record the result in the matching section.
 
 ### Content management
 
-3. **Delete a single image** with b0004. Deletes content: needs approval.
-4. **Create a slideshow:** extract the sequence from the app's code, add it
+3. **Create a slideshow:** extract the sequence from the app's code, add it
    to `tools/beam_upload.py` as a plan, then test.
-5. **Upload speed:** time a single image and a 10-frame GIF.
-6. **What a0008 (`ACTIVE_ID`) holds.** It read `00 00 00 00 19 00 00 00`
+4. **Upload speed:** time a 10-frame GIF. A single 8 KB image took about
+   6 s from the transfer request to the end (2026-12-05).
+5. **What a0008 (`ACTIVE_ID`) holds.** It read `00 00 00 00 19 00 00 00`
    in every read so far, whatever was on screen.
-7. **Setting the clock.** The config dump shows a date in 2000. Find
+6. **Setting the clock.** The config dump shows a date in 2000. Find
    whether any characteristic sets it, and whether it matters.
 
 ### Settings
 
-8. **Settings round trip:** read, change, and restore a000b (auto dim),
+7. **Settings round trip:** read, change, and restore a000b (auto dim),
     a000c (auto off), a000a (dim level), a0002 (brightness), and a0005
     (idle seconds). Confirm the units are seconds and see the effect.
 
 ### Firmware predictions to confirm
 
-9. **A quick double press of power switches to the dim level and back.**
+8. **A quick double press of power switches to the dim level and back.**
     No visible change on 2026-12-05, but the dim level (57) is close to the
     brightness (70). Retest with a000a set to 10, then restore 57. That's a
     Bluetooth write, so it needs approval.
-10. **A 3-second function hold switches to a slideshow.** It did nothing on
+9. **A 3-second function hold switches to a slideshow.** It did nothing on
     2026-12-05, as the firmware predicts with no slideshows stored. Retest
     after creating a slideshow.
 
 ### Storage cleanup and rescue
 
-11. **Reclaim orphaned slots.** Options: factory menu option 7 (erases all
+10. **Reclaim orphaned slots.** Options: factory menu option 7 (erases all
     user images; needs approval and a backup plan), or the desktop app's
     USB `CleanUp` command once its encoding is decoded.
-12. **Decode the desktop app's USB command set.** It might also list or
+11. **Decode the desktop app's USB command set.** It might also list or
     read images (`ReadImages`), which would allow copying photos off the
     button.
 
 ### Lower priority
 
-13. **What restarted the button after a long power hold on USB,** and which
+12. **What restarted the button after a long power hold on USB,** and which
     step of the dark-display recovery mattered. Risky to repeat.
-14. **How `0xDEADBEEF` leads to DFU mode,** and how to leave DFU mode
+13. **How `0xDEADBEEF` leads to DFU mode,** and how to leave DFU mode
     safely. Only needed for firmware work.
 
 ## Hardware
@@ -827,6 +828,14 @@ went to 66 (31 usable plus 35 orphaned), `numImages` to 46, and the clip
 list kept clips 3–6. `numGifClipEntities` reads 3 with 4 clips listed.
 After the next upload it read 4 with 5 clips (indexes 0 and 3–6), so it
 holds the number of clips minus one. Confirmed.
+
+**Deleting a single image with b0004.** Confirmed 2026-12-05 on USB power:
+an 8 KB test image uploaded with ID `0x7e570001` appeared at the end of the
+image list (position 49, count 50). The display was switched back to other
+content with a0001 first. Writing the ID (8 bytes) to b0004 then removed
+it: the count returned to 49, position 49 read `ff` × 8, and the USB dump
+showed 63 free slots, the same as before the upload. Other content was
+unchanged. Deleting the content that's on screen is untested.
 
 ### Orphaned slots
 
