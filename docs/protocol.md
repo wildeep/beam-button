@@ -24,7 +24,7 @@ What a Mac app can do with the button, as of 2026-12-06:
 | Work on battery power | Confirmed, except uploads | Connects and reads on battery. Upload on battery untested. See [Battery tests](#battery-tests) |
 | Reclaim the 35 orphaned slots | No method yet | [Orphaned slots](#orphaned-slots) |
 | Read settings, counts, and content IDs over USB | Confirmed | `tools/beam_usb.py`. The GIF list can be incomplete. See [Desktop app USB packets](#desktop-app-usb-packets) |
-| Upload over USB (command 30) | From the firmware, untested | A second upload path for images, GIF clips, and slideshows. `tools/beam_usb_upload.py` is ready for a single-image test. See [USB transfer](#usb-transfer) |
+| Upload over USB (command 30) | Confirmed for a single image | About 5 s, no Bluetooth needed. `tools/beam_usb_upload.py`. GIF clips and slideshows untested. See [USB transfer](#usb-transfer) |
 | Copy images off the button | No method known | Neither BLE nor the USB packets have a read channel for image data |
 | Mac app | Not started | |
 
@@ -74,7 +74,7 @@ What a Mac app can do with the button, as of 2026-12-06:
   Wrote `tools/beam_usb.py` and confirmed 14 read-only commands. The USB
   GIF list misses clips, because the button's clip count is too low.
   Checked the USB upload's failure paths in the firmware and wrote
-  `tools/beam_usb_upload.py`; nothing uploaded over USB yet.
+  `tools/beam_usb_upload.py`. Uploaded the first image over USB in 4.8 s.
 
 ## Open questions and planned tests
 
@@ -182,13 +182,11 @@ before the Mac app is designed. These come before the numbered list below.
 10. **Test the USB packet commands.** Decoded 2026-12-06 from the
     firmware; see [Desktop app USB packets](#desktop-app-usb-packets).
     The read-only commands work (confirmed 2026-12-06), except 4, which
-    needs a stored slideshow. Planned next, with the owner's approval: a
-    single-image upload with Transfer (30):
-    `tools/beam_usb_upload.py samples/usb_test.png --id 0x7e570040 --send`.
-    Expect 50 images and 62 free slots afterward, and an upright "USB" on
-    the display. Then show the earlier content again with a0001 and delete
-    the test image with b0004. Still to learn: the upload speed, and
-    whether the image shows by itself. **Never send 7, 13, 17, or 31.**
+    needs a stored slideshow. A single-image upload with Transfer (30)
+    works (confirmed 2026-12-06). Still to do: record what the display
+    showed, show the earlier content again, and delete the test image
+    `0x7e570040` with b0004. Then, with the owner's approval, test a GIF
+    clip and a slideshow over USB. **Never send 7, 13, 17, or 31.**
 
 ### Lower priority
 
@@ -636,7 +634,7 @@ column come from the app; behavior comes from the firmware.
 | 24 / 25 | Read / set dim level | none / 1 byte | Same as a000a. 25 rejects values above 100 | 24 yes; 25 ask first |
 | 26 / 27 | (not in the app) | none / 1 byte | Read / set auto dim (a000b). 27 accepts only 0 or 1 and passes it as a 1-byte value to a setter that expects 2 bytes. Guess: it can only turn auto dim off, or does nothing | 26 yes; 27 ask first |
 | 28 / 29 | (not in the app) | none / 1 byte | Read / set auto off (a000c). 29 has the same 0-or-1 limit as 27 | 28 yes; 29 ask first |
-| 30 | Transfer | header, then data in command 5 packets | Uploads content; see [USB transfer](#usb-transfer) | **No**, until tested by plan |
+| 30 | Transfer | header, then data in command 5 packets | Uploads content; see [USB transfer](#usb-transfer) | Ask first (writes content) |
 | 31 | Open DFU | none | Stops USB, waits, and restarts. Guess: into DFU mode, like factory option 8 | **No** |
 | 32 | Read battery | none | Returns 2 bytes from the battery gauge data: the charge percentage, then the low byte of the voltage in mV | Yes (read-only) |
 
@@ -648,7 +646,8 @@ data (at 0x08045add). Decompressed, the table points to functions at
 #### USB transfer
 
 Command 30 (0x0801aae8) is a second upload path, separate from the BLE
-upload service. From the firmware; not tested. Its first packet is a
+upload service. Uploading a single image is confirmed; GIF clips and
+slideshows are from the firmware and not tested. The first packet is a
 header:
 
 | Bytes | Image or GIF frame | Slideshow | GIF clip |
@@ -671,7 +670,7 @@ its own image header (type `01` with a frame duration) and data, and the
 button returns status 5 after each frame until the last.
 
 52-byte packets make a 30 KB image about 600 packets, each answered
-before the next. The speed isn't measured yet.
+before the next.
 
 **Polling with command 0.** The parser answers command 0 itself and never
 queues it, so it's a safe way to collect a result. While a command runs, it
@@ -703,8 +702,23 @@ decoder, slot writer, and image list. The slot stores the decoded picture
 it the active content. Guess: it shows without an Activate command.
 
 **Uploader:** `tools/beam_usb_upload.py` uploads one still image. It only
-prints its plan unless given `--send`. Tested against a simulated button,
-not the real one.
+prints its plan unless given `--send`.
+
+**First USB upload (confirmed 2026-12-06).** Uploaded
+`samples/usb_test.png` (11,480 JPEG bytes) with ID `0x7e570040`:
+
+| Step | Time |
+| --- | --- |
+| Header, until status 5 (the button picks and prepares a slot) | 2.4 s |
+| Data, 221 parts | 0.08 s, about 137 KB/s |
+| Decoding and storing, until status 0 | 2.3 s |
+| Total | 4.8 s |
+
+Every reply matched the decoded flow. Afterward the button listed 50 images
+and frames instead of 49, all earlier IDs were still listed, free slots went
+from 63 to 62, and the settings were unchanged. What the display showed
+isn't recorded yet. The data takes almost no time, so a larger JPEG should
+take about the same 5 s. Guess.
 
 **Firmware files are still online.** The Internet Archive saved a listing of
 `firmware.beamauthentic.com` from August 17, 2019. It lists firmware files
