@@ -183,10 +183,10 @@ before the Mac app is designed. These come before the numbered list below.
     firmware; see [Desktop app USB packets](#desktop-app-usb-packets).
     The read-only commands work (confirmed 2026-12-06), except 4, which
     needs a stored slideshow. A single-image upload with Transfer (30)
-    works, and the image shows by itself (confirmed 2026-12-06). Still to
-    do: show the earlier content (`0x269ab`) again, and delete the test image
-    `0x7e570040` with b0004. Then, with the owner's approval, test a GIF
-    clip and a slideshow over USB. **Never send 7, 13, 17, or 31.**
+    works, and the image shows by itself (confirmed 2026-12-06). The test
+    image is deleted. Still to test, with the owner's approval: a GIF clip
+    and a slideshow over USB, and the time for a larger JPEG. **Never send
+    7, 13, 17, or 31.**
 
 ### Lower priority
 
@@ -719,7 +719,9 @@ Every reply matched the decoded flow. Afterward the button listed 50 images
 and frames instead of 49, all earlier IDs were still listed, free slots went
 from 63 to 62, and the settings were unchanged. The display showed the new
 image, upright, without an Activate command, so USB images need the same
-180-degree rotation as BLE images. The data takes almost no time, so a larger JPEG should
+180-degree rotation as BLE images. Over BLE, a0001 read the new ID. Writing
+the earlier ID to a0001 and the test ID to b0004 removed the image, and the
+USB list matched the one from before the upload. The data takes almost no time, so a larger JPEG should
 take about the same 5 s. Guess.
 
 **Firmware files are still online.** The Internet Archive saved a listing of
