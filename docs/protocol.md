@@ -11,7 +11,7 @@ What a Mac app can do with the button, as of 2026-12-05:
 
 | Capability | Status | Details |
 | --- | --- | --- |
-| Find and connect over BLE | Confirmed, with a limit | The button stops advertising 6 minutes after its last connection or button press. A press of either button restarts it. See [Connection](#connection) |
+| Find and connect over BLE | Confirmed, with a limit | The button stops advertising 6 minutes after its last connection ends or its last button press. A press of either button restarts it. See [Connection](#connection) |
 | Read settings and counts | Confirmed | See [GATT services and characteristics](#gatt-services-and-characteristics) |
 | Upload a single image | Confirmed | [First upload](#first-upload) |
 | Upload a GIF | Confirmed | [First complete GIF upload](#first-complete-gif-upload) |
@@ -21,7 +21,7 @@ What a Mac app can do with the button, as of 2026-12-05:
 | Create and delete a slideshow (c service) | Confirmed | Intervals of 5, 10, 20, 30, 60, 300, 1200, or 3600 s. GIF clips work as slides. `tools/beam_slideshow.py`. See [Slideshow sequence](#slideshow-sequence) |
 | List content over BLE (b0001–b0003, d0001–d0005) | Confirmed | `tools/beam_list.py`. See [Listing content](#listing-content) |
 | Change settings (brightness, auto adjust, auto dim, dim level) | Confirmed | Each takes effect at once. Auto off needs battery power to test. See [Settings tests](#settings-tests) |
-| Work on battery power | Untested | All tests so far ran on USB power |
+| Work on battery power | Confirmed, except uploads | Connects and reads on battery. Upload on battery untested. See [Battery tests](#battery-tests) |
 | Reclaim the 35 orphaned slots | No method yet | [Orphaned slots](#orphaned-slots) |
 | Copy images off the button | No method known | BLE has no read channel for image data |
 | Mac app | Not started | |
@@ -64,6 +64,9 @@ What a Mac app can do with the button, as of 2026-12-05:
   as slides, and accelerometer readings in four positions. Found that
   firmware 1.5.88 does handle the desktop app's USB packets, including a
   delete (7) and an erase (13); the 2026-12-05 conclusion was wrong.
+  Battery tests: connected and read on battery, found that a connection
+  keeps the button advertising, tested auto off, and saw the charging
+  screen on replug.
 
 ## Open questions and planned tests
 
@@ -95,10 +98,10 @@ before the Mac app is designed. These come before the numbered list below.
   [Settings tests](#settings-tests). Brightness, dim level, auto dim, and
   auto adjust work. Open: auto off (battery only, so part of F), and
   whether idle seconds (a0005) does anything.
-- **F. Battery and charging.** Started 2026-12-06. On USB power the gauge
-  (factory option 4) reads 4191 mV, 100%, and "Charging", and 2a19 reads
-  100%. Still to test unplugged: battery life, the battery level as it
-  drops, auto off, and what shows while charging.
+- **F. Battery and charging.** Mostly answered 2026-12-06; see
+  [Battery tests](#battery-tests). Open: battery life (a run of several
+  hours), uploads on battery, and how accurate 2a19 is as the battery
+  empties.
 - **G. The accelerometer.** Answered 2026-12-06: it works, but no
   feature uses it. It's turned on at startup and read only by factory
   menu option 2. See [Accelerometer](#accelerometer).
@@ -118,9 +121,11 @@ before the Mac app is designed. These come before the numbered list below.
 
 ### Connection and advertising
 
-1. **Does a disconnect restart the 6-minute window?** The firmware suggests
-   so. Disconnect, wait 5 minutes, scan.
-2. **Connect, read, and upload on battery power.** Unplug USB first.
+1. **Battery life.** Unplug, note 2a19 and the time, and check every
+   hour or so until the button turns off. From 2026-12-06: about 3% in
+   8 minutes with a Bluetooth connection held open.
+2. **Upload on battery power.** Connecting and reading work on battery
+   (confirmed 2026-12-06).
 
 ### Content management
 
@@ -140,8 +145,10 @@ before the Mac app is designed. These come before the numbered list below.
 
 ### Settings
 
-6. **Auto off (a000c) on battery.** Set 300, unplug USB, and wait. Part
-    of capability F.
+6. **What auto off turns off.** On 2026-12-06 auto off turned the
+    display off on battery, but the processor kept running (uptime
+    unbroken). Check whether Bluetooth still advertises while it's off,
+    and how much battery that state uses.
 7. **Idle seconds (a0005).** From the firmware, nothing reads it except
     the code that reports it. Guess: it has no effect.
 
@@ -764,7 +771,12 @@ Guess.
 - **Auto off (a000c):** The setting is in seconds. When it runs out, the
   button turns off the same way as a power hold on battery. Auto off is
   turned off while USB power is connected and turned back on when it's
-  unplugged.
+  unplugged. Tested 2026-12-06 on battery: set to 300 s, it turned the
+  display off within 47 seconds, because the last button press was about
+  18 minutes earlier. A 5-second power hold turned it back on, and the
+  setting (300) survived. So auto dim and auto off both count from the
+  last button press, not from the write or the last connection. A Mac app
+  that turns either on should warn that it can take effect at once.
 
 ### Auto adjust
 
@@ -809,6 +821,27 @@ wake-up for the shortest of the auto-dim time, the auto-off time, and the
 slideshow interval, capped at 30 seconds and shortened by 5 seconds. A
 button press also wakes it. Whether the display keeps its image in stop mode
 isn't known. Guess: it does, because the panel has its own memory.
+
+### Battery tests
+
+On 2026-12-06, with the USB cable unplugged. Confirmed:
+
+- **Connecting and reading work on battery.** 2a19 read 100% just after
+  unplugging, then 99%, 98%, and 97% over the next 7 minutes, with a
+  Bluetooth connection held open the whole time.
+- **A connection keeps the button advertising.** After a 7-minute
+  connection with no button presses, a scan found the button 1.7 s after
+  the disconnect. So the 6-minute window counts from the end of the last
+  connection, not its start.
+- **Auto off turns off the display only.** See
+  [Auto dim and auto off](#auto-dim-and-auto-off). Afterward the
+  config dump's uptime was unbroken (176,910,336 ms), so the processor
+  didn't restart and didn't lose power. This contradicts the guess in
+  [Holding power](#holding-power) that dropping PD2 cuts the power.
+- **Plugging USB back in shows the charging screen.**
+- **Battery gauge (factory option 4):** 4191 mV, 100%, "Charging" before
+  unplugging; 4096 mV, 97%, "Charging" after about 10 minutes on battery.
+  2a19 matched the gauge's percentage both times.
 
 ### Charging
 
