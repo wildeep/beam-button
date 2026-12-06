@@ -70,6 +70,8 @@ What a Mac app can do with the button, as of 2026-12-06:
   showed no charging screen. Decoded the USB packet protocol from the
   firmware: the request checks, the busy-then-result flow, status
   codes, every command handler, and a USB upload path (command 30).
+  Sent the first packet, Read firmware version, and got the predicted
+  replies.
 
 ## Open questions and planned tests
 
@@ -114,7 +116,8 @@ before the Mac app is designed. These come before the numbered list below.
   reads of settings, counts, and content IDs, and Transfer (30), a full
   upload path for images, GIF clips, and slideshows over USB. Command 7
   deletes content, 13 erases the button, 17 deletes broken clips, and 31
-  restarts, probably into DFU mode. Nothing sent yet. See
+  restarts, probably into DFU mode. Read firmware version (10)
+  confirmed on the button. See
   [Desktop app USB packets](#desktop-app-usb-packets) and open question
   10.
 - **I. Unused characteristics.** Answered 2026-12-06 from the firmware;
@@ -175,9 +178,8 @@ before the Mac app is designed. These come before the numbered list below.
     their header ID.
 10. **Test the USB packet commands.** Decoded 2026-12-06 from the
     firmware; see [Desktop app USB packets](#desktop-app-usb-packets).
-    Planned, in order, each with the owner's approval: Read firmware
-    version (10), sent twice to get past the busy reply; then the other
-    read-only commands (1–4, 9, 11, 12, 14, 20, 22, 24, 26, 28, 32);
+    Read firmware version (10) works (confirmed 2026-12-06). Planned
+    next, each with the owner's approval: the other read-only commands (1–4, 9, 11, 12, 14, 20, 22, 24, 26, 28, 32);
     then a single-image upload with Transfer (30). Still to learn:
     which content type each list command (1–3) returns, and whether a
     USB upload is faster or slower than BLE. **Never send 7, 13, 17, or
@@ -454,8 +456,8 @@ its contents:
 ### Desktop app USB packets
 
 Decoded 2026-12-05 from the Mac app's code (`MAC-Beam-1.0.95`, which kept
-its C++ symbols), and on 2026-12-06 from the firmware. Not tested on the
-button.
+its C++ symbols), and on 2026-12-06 from the firmware. One command
+tested on the button: Read firmware version (10).
 
 Each command is a class with a `commandCode()`. The packet
 (`RPCCommand::commandPackage`) is:
@@ -494,7 +496,19 @@ where it works it wouldn't copy images off the button.
 
 **Firmware 1.5.88 handles these packets (from the firmware,
 2026-12-06).** This corrects the 2026-12-05 conclusion, which missed a
-jump table. Nothing in this section has been sent to the button yet.
+jump table. Only the first test below has been sent to the button; the
+rest of this section is from the firmware.
+
+**First packet test (confirmed 2026-12-06).** Sent Read firmware version
+twice with `tools/beam_serial.py send --hex`, about 10 seconds apart:
+
+| Sent | Reply | Meaning |
+| --- | --- | --- |
+| `07 0a 00 04 26 1c 0c 8f` | `07 0a 07 04 9a 67 dc d9` | Status 7, busy |
+| The same packet | `07 0a 00 0a 31 2e 35 2e 38 38 a1 8d 8a 98` | Status 0, `1.5.88` |
+
+This confirms the request format, the CRC in both directions, and the
+busy-then-result flow.
 
 The USB receive code in the factory menu (around 0x08018398) checks each
 buffer: when the first byte is `07` and the second is below 0x22, it
