@@ -24,7 +24,7 @@ What a Mac app can do with the button, as of 2026-12-06:
 | Work on battery power | Confirmed, except uploads | Connects and reads on battery. Upload on battery untested. See [Battery tests](#battery-tests) |
 | Reclaim the 35 orphaned slots | No method yet | [Orphaned slots](#orphaned-slots) |
 | Read settings, counts, and content IDs over USB | Confirmed | `tools/beam_usb.py`. The GIF list can be incomplete. See [Desktop app USB packets](#desktop-app-usb-packets) |
-| Upload over USB (command 30) | Confirmed for a single image | About 5 s, no Bluetooth needed. `tools/beam_usb_upload.py`. GIF clips and slideshows untested. See [USB transfer](#usb-transfer) |
+| Upload over USB (command 30) | Confirmed for images and GIF clips | About 5 s per image or frame, no Bluetooth needed. `tools/beam_usb_upload.py`. Slideshows untested. See [USB transfer](#usb-transfer) |
 | Copy images off the button | No method known | Neither BLE nor the USB packets have a read channel for image data |
 | Mac app | Not started | |
 
@@ -76,7 +76,7 @@ What a Mac app can do with the button, as of 2026-12-06:
   Checked the USB upload's failure paths in the firmware and wrote
   `tools/beam_usb_upload.py`. Uploaded the first image over USB in 4.8 s.
   Checked the GIF steps in the firmware and added GIF clips to the
-  uploader; no clip sent over USB yet.
+  uploader, then uploaded a three-frame clip over USB in 14.1 s.
 
 ## Open questions and planned tests
 
@@ -186,13 +186,11 @@ before the Mac app is designed. These come before the numbered list below.
     The read-only commands work (confirmed 2026-12-06), except 4, which
     needs a stored slideshow. A single-image upload with Transfer (30)
     works, and the image shows by itself (confirmed 2026-12-06). The test
-    image is deleted. Planned next, with the owner's approval: a GIF clip
-    with
-    `tools/beam_usb_upload.py samples/count123.gif --id 0x7e570041 --send`.
-    Expect 52 images and frames, 60 free slots, and the numbers 1, 2, and 3
-    playing for one second each. Then show `0x269ab` again and delete the
-    clip with d0004. Still to test after that: a slideshow over USB, and
-    the time for a larger JPEG. **Never send 7, 13, 17, or 31.**
+    image is deleted. A GIF clip upload and Activate (8) also succeed
+    (confirmed 2026-12-06). Still to do: record what the display showed,
+    show `0x269ab` again, and delete clip `0x7e570041` with d0004. Still to
+    test after that: a slideshow over USB, and the time for a larger JPEG.
+    **Never send 7, 13, 17, or 31.**
 
 ### Lower priority
 
@@ -652,9 +650,8 @@ data (at 0x08045add). Decompressed, the table points to functions at
 #### USB transfer
 
 Command 30 (0x0801aae8) is a second upload path, separate from the BLE
-upload service. Uploading a single image is confirmed; GIF clips and
-slideshows are from the firmware and not tested. The first packet is a
-header:
+upload service. Uploading images and GIF clips is confirmed; slideshows are
+from the firmware and not tested. The first packet is a header:
 
 | Bytes | Image or GIF frame | Slideshow | GIF clip |
 | --- | --- | --- | --- |
@@ -731,8 +728,17 @@ A GIF clip needs an Activate (8) at the end. Guess: each stored frame
 becomes the active image, so without it the display stays on the last frame.
 
 **Uploader:** `tools/beam_usb_upload.py` uploads a still image or a GIF
-clip. It only prints its plan unless given `--send`. GIF uploads are tested
-only against a simulated button, including an interruption at every packet.
+clip. It only prints its plan unless given `--send`. Interrupted uploads are
+tested only against a simulated button.
+
+**First USB GIF upload (confirmed 2026-12-06).** Uploaded
+`samples/count123.gif` (three frames) as clip `0x7e570041` in 14.1 s, about
+4.7 s per frame: 2.5 s to prepare the slot, under 0.1 s for the data, and 2
+s to store it. BLE takes about 7 s per frame. Activate returned status 0.
+Afterward the button listed 52 images and frames and 60 free slots, with
+all earlier IDs and the settings unchanged. The clip took entry 1, the
+lowest empty one, and the clip count went from 4 to 5. What the display
+showed isn't recorded yet.
 
 **First USB upload (confirmed 2026-12-06).** Uploaded
 `samples/usb_test.png` (11,480 JPEG bytes) with ID `0x7e570040`:
