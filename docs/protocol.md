@@ -23,6 +23,7 @@ What a Mac app can do with the button, as of 2026-12-06:
 | Change settings (brightness, auto adjust, auto dim, dim level) | Confirmed | Each takes effect at once. Auto off needs battery power to test. See [Settings tests](#settings-tests) |
 | Work on battery power | Confirmed, except uploads | Connects and reads on battery. Upload on battery untested. See [Battery tests](#battery-tests) |
 | Reclaim the 35 orphaned slots | No method yet | [Orphaned slots](#orphaned-slots) |
+| Read settings, counts, and content IDs over USB | Confirmed | `tools/beam_usb.py`. The GIF list can be incomplete. See [Desktop app USB packets](#desktop-app-usb-packets) |
 | Upload over USB (command 30) | From the firmware, untested | A second upload path for images, GIF clips, and slideshows. See [USB transfer](#usb-transfer) |
 | Copy images off the button | No method known | Neither BLE nor the USB packets have a read channel for image data |
 | Mac app | Not started | |
@@ -70,8 +71,8 @@ What a Mac app can do with the button, as of 2026-12-06:
   showed no charging screen. Decoded the USB packet protocol from the
   firmware: the request checks, the busy-then-result flow, status
   codes, every command handler, and a USB upload path (command 30).
-  Sent the first packet, Read firmware version, and got the predicted
-  replies.
+  Wrote `tools/beam_usb.py` and confirmed 14 read-only commands. The USB
+  GIF list misses clips, because the button's clip count is too low.
 
 ## Open questions and planned tests
 
@@ -116,8 +117,8 @@ before the Mac app is designed. These come before the numbered list below.
   reads of settings, counts, and content IDs, and Transfer (30), a full
   upload path for images, GIF clips, and slideshows over USB. Command 7
   deletes content, 13 erases the button, 17 deletes broken clips, and 31
-  restarts, probably into DFU mode. Read firmware version (10)
-  confirmed on the button. See
+  restarts, probably into DFU mode. Fourteen read-only
+  commands are confirmed on the button. See
   [Desktop app USB packets](#desktop-app-usb-packets) and open question
   10.
 - **I. Unused characteristics.** Answered 2026-12-06 from the firmware;
@@ -178,12 +179,10 @@ before the Mac app is designed. These come before the numbered list below.
     their header ID.
 10. **Test the USB packet commands.** Decoded 2026-12-06 from the
     firmware; see [Desktop app USB packets](#desktop-app-usb-packets).
-    Read firmware version (10) works (confirmed 2026-12-06). Planned
-    next, each with the owner's approval: the other read-only commands (1–4, 9, 11, 12, 14, 20, 22, 24, 26, 28, 32);
-    then a single-image upload with Transfer (30). Still to learn:
-    which content type each list command (1–3) returns, and whether a
-    USB upload is faster or slower than BLE. **Never send 7, 13, 17, or
-    31.**
+    The read-only commands work (confirmed 2026-12-06), except 4, which
+    needs a stored slideshow. Planned next, with the owner's approval: a
+    single-image upload with Transfer (30). Still to learn: whether a USB
+    upload is faster or slower than BLE. **Never send 7, 13, 17, or 31.**
 
 ### Lower priority
 
@@ -456,8 +455,9 @@ its contents:
 ### Desktop app USB packets
 
 Decoded 2026-12-05 from the Mac app's code (`MAC-Beam-1.0.95`, which kept
-its C++ symbols), and on 2026-12-06 from the firmware. One command
-tested on the button: Read firmware version (10).
+its C++ symbols), and on 2026-12-06 from the firmware. Fourteen read-only
+commands are confirmed on the button; `tools/beam_usb.py` sends them and
+refuses all others.
 
 Each command is a class with a `commandCode()`. The packet
 (`RPCCommand::commandPackage`) is:
@@ -496,8 +496,8 @@ where it works it wouldn't copy images off the button.
 
 **Firmware 1.5.88 handles these packets (from the firmware,
 2026-12-06).** This corrects the 2026-12-05 conclusion, which missed a
-jump table. Only the first test below has been sent to the button; the
-rest of this section is from the firmware.
+jump table. Apart from the two tests below, this section is from the
+firmware.
 
 **First packet test (confirmed 2026-12-06).** Sent Read firmware version
 twice with `tools/beam_serial.py send --hex`, about 10 seconds apart:
@@ -507,8 +507,30 @@ twice with `tools/beam_serial.py send --hex`, about 10 seconds apart:
 | `07 0a 00 04 26 1c 0c 8f` | `07 0a 07 04 9a 67 dc d9` | Status 7, busy |
 | The same packet | `07 0a 00 0a 31 2e 35 2e 38 38 a1 8d 8a 98` | Status 0, `1.5.88` |
 
-This confirms the request format, the CRC in both directions, and the
+This confirms the request format, the request CRC, and the
 busy-then-result flow.
+
+**Read-only commands (confirmed 2026-12-06).** `tools/beam_usb.py` ran 14
+commands in about 2 s:
+
+| Command | Result |
+| --- | --- |
+| 10, 14, 9 | `1.5.88`, `FF2`, and the device name |
+| 11 | 63 free slots, as in factory option 15 |
+| 20, 22, 24, 26, 28 | 70, 0, 57, 0, 0: the values last set over BLE |
+| 32 | 100%, voltage low byte `5f` |
+| 1 | 49 IDs, one per stored frame, in 9 parts. Same count as factory option 15. A GIF frame has its clip's ID |
+| 2 | 4 entries: two clips and two empty (`ff` × 8). **Incomplete**: the button holds 5 clips |
+| 3 | Empty. No slideshow is stored |
+| 12 | The end of one log line, then leftover bytes |
+
+**The GIF and slideshow lists can miss content.** Commands 2 and 3 read
+entries from 0 up to the stored count, but deletes leave gaps and can make
+the count too low. In the last factory option 15 dump, the clips were in
+entries 0, 3, 4, 5, and 6 with `numGifClipEntities` at 4, so command 2
+stopped at entry 3. `numSlideShowEntities` was -2 after the slideshow
+tests, so guess: command 3 stays empty even after the next slideshow is
+created. Use BLE (`tools/beam_list.py`) for a full list of clips.
 
 The USB receive code in the factory menu (around 0x08018398) checks each
 buffer: when the first byte is `07` and the second is below 0x22, it
@@ -551,11 +573,12 @@ A reply has the same layout as a request, with the status in byte 2:
 | n | Data, at most 52 bytes |
 | 4 | Checksum |
 
-The reply builder (0x0801b252) pads the CRC input to the next multiple
-of 4, but adds a full 4 bytes when the length is already a multiple of
-4. Those 4 bytes are whatever was in the buffer, so the checksum of a
-reply with no data, such as the busy reply, can't be checked. Guess:
-the app doesn't check it either.
+**Don't check the reply's checksum.** The reply builder (0x0801b252) adds
+1 to 4 padding bytes to the CRC input, a full 4 when the length is already
+a multiple of 4. It doesn't clear or send them, so they hold leftovers from
+earlier replies. Confirmed 2026-12-06: two `1.5.88` replies had different
+checksums, and the second matched a CRC over a leftover byte of the first
+reply's checksum.
 
 Status codes, from the handlers:
 
@@ -582,10 +605,10 @@ column come from the app; behavior comes from the firmware.
 
 | Code | App name | Data sent | What the firmware does | Safe to send |
 | --- | --- | --- | --- | --- |
-| 1 | Read images | none | Lists content IDs, 6 per reply (8 bytes each). Status 5 means more; continue with command 5 | Yes (read-only) |
-| 2 | Read GIFs | none | Same, for another content type | Yes (read-only) |
-| 3 | Read slideshow | none | Same, for another content type | Yes (read-only) |
-| 4 | Read slideshow images | 8-byte ID | Same, for the items inside the content with that ID. The packet must be exactly 16 bytes | Yes (read-only) |
+| 1 | Read images | none | Lists image and frame IDs, 6 per reply (8 bytes each). Status 5 means more; continue with command 5 | Yes (read-only) |
+| 2 | Read GIFs | none | Same, for GIF clips. Can be incomplete | Yes (read-only) |
+| 3 | Read slideshow | none | Same, for slideshows. Can be incomplete | Yes (read-only) |
+| 4 | Read slideshow images | 8-byte ID | Same, for the slides of the slideshow with that ID. The packet must be exactly 16 bytes | Yes (read-only) |
 | 5 | Next part | depends | Continues the last command; carries data during a transfer | Only as part of 1–4, 12, or 30 |
 | 6 | Read MAC address | none | Returns the Bluetooth address. Private: don't record it | Yes (read-only) |
 | 7 | Ping, delete | type + 8-byte ID | **Deletes content.** Data byte 0 picks the type (1 image, 2 slideshow, 3 GIF clip), bytes 1–8 are the content ID, then entity command 1 (delete). A Ping with no data would act on leftover buffer bytes | **No** |
@@ -593,7 +616,7 @@ column come from the app; behavior comes from the firmware.
 | 9 | Read name | none | Returns the device name | Yes (read-only) |
 | 10 | Read firmware version | none | Returns `1.5.88` (6 bytes) | Yes (read-only) |
 | 11 | Free slots | none | Returns the number of free slots (1 byte) | Yes (read-only) |
-| 12 | Read log | none | Returns the debug log from a 1 KB RAM ring buffer, 52 bytes at a time, with status 5 until the end | Yes (read-only) |
+| 12 | Read log | none | Reads the debug log, a 1 KB RAM ring buffer, from its oldest byte to the first zero byte. Every entry ends with a zero, so it returns at most the rest of one entry, or nothing until the buffer has wrapped. The reply is always 52 bytes, so leftover bytes follow the text | Yes (read-only) |
 | 13 | Erase content | none | **Erases the button**: calls the brightness setter with `de`, the same as writing `de` to a0002 | **No** |
 | 14 | Read board ID | none | Returns the board ID string | Yes (read-only) |
 | 15 | Read device serial | none | Returns the DSN (16 bytes). Private | Yes (read-only) |
@@ -611,9 +634,10 @@ column come from the app; behavior comes from the firmware.
 | 31 | Open DFU | none | Stops USB, waits, and restarts. Guess: into DFU mode, like factory option 8 | **No** |
 | 32 | Read battery | none | Returns 2 bytes from the battery gauge data: the charge percentage, then the low byte of the voltage in mV | Yes (read-only) |
 
-The list commands (1–4) use a table of function pointers that the
-startup code sets up in RAM, so which content type each one lists comes
-from the app's names, not the firmware. Guess.
+The list commands (1–4) call functions through a table in RAM at
+0x20001814. Its starting values are in the firmware's compressed startup
+data (at 0x08045add). Decompressed, the table points to functions at
+0x08000e66–0x08000fc4 that only read, which confirms the content types.
 
 #### USB transfer
 
