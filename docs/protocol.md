@@ -892,7 +892,7 @@ charging-only state with the display unpowered.
 
 | Field | Value | Status |
 | --- | --- | --- |
-| Device name | `BEAM_` plus six hex digits, for example `BEAM_9023E0` | Confirmed |
+| Device name | `BEAM_` plus six hex digits, for example `BEAM_A1B2C3` | Confirmed |
 | Advertised service UUIDs | None seen in the scan | Confirmed |
 | Manufacturer data | None seen in the scan | Confirmed |
 | Fast advertising | Every 152.5 ms for 180 s | From the firmware |
