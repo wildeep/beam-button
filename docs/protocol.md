@@ -75,6 +75,8 @@ What a Mac app can do with the button, as of 2026-12-06:
   GIF list misses clips, because the button's clip count is too low.
   Checked the USB upload's failure paths in the firmware and wrote
   `tools/beam_usb_upload.py`. Uploaded the first image over USB in 4.8 s.
+  Checked the GIF steps in the firmware and added GIF clips to the
+  uploader; no clip sent over USB yet.
 
 ## Open questions and planned tests
 
@@ -184,9 +186,13 @@ before the Mac app is designed. These come before the numbered list below.
     The read-only commands work (confirmed 2026-12-06), except 4, which
     needs a stored slideshow. A single-image upload with Transfer (30)
     works, and the image shows by itself (confirmed 2026-12-06). The test
-    image is deleted. Still to test, with the owner's approval: a GIF clip
-    and a slideshow over USB, and the time for a larger JPEG. **Never send
-    7, 13, 17, or 31.**
+    image is deleted. Planned next, with the owner's approval: a GIF clip
+    with
+    `tools/beam_usb_upload.py samples/count123.gif --id 0x7e570041 --send`.
+    Expect 52 images and frames, 60 free slots, and the numbers 1, 2, and 3
+    playing for one second each. Then show `0x269ab` again and delete the
+    clip with d0004. Still to test after that: a slideshow over USB, and
+    the time for a larger JPEG. **Never send 7, 13, 17, or 31.**
 
 ### Lower priority
 
@@ -655,7 +661,7 @@ header:
 | 0–7 | Content ID | Slideshow ID | Clip ID |
 | 8–11 | Data size in bytes (32-bit) | Slide count (16-bit), then seconds per slide (16-bit) | Frame count, 2 to 24 (32-bit) |
 | 12 | Type `01` | Type `02` | Type `03` |
-| 13–14 | Frame duration (16-bit), only for frames inside a clip | — | — |
+| 13–14 | Frame duration in units of 10 ms (16-bit), only for frames inside a clip | — | — |
 
 The seconds per slide must be 5, 10, 20, 30, 60, 300, 1200, or 3600, the
 same set as c0008. An image header picks a free slot and erases it if
@@ -667,7 +673,10 @@ or status 2 if more arrives. At the full size it answers 7 (busy), stores
 the content, and returns the result on the next packet. For a slideshow
 the data is the slide IDs, 8 bytes each. For a GIF clip, each frame is
 its own image header (type `01` with a frame duration) and data, and the
-button returns status 5 after each frame until the last.
+button returns status 5 after each frame until the last. Send every frame
+header as command 30, not 5: the parser accepts data parts only when the
+last queued command was 30. Each frame header must repeat the clip's ID, or
+it gets status 1.
 
 52-byte packets make a 30 KB image about 600 packets, each answered
 before the next.
@@ -683,6 +692,22 @@ gets status 0 with command code 0.
   image data, so an unfinished upload leaves its slot free. The transfer
   state stays in RAM, so the next header gets status 2, which resets it,
   and the one after that works.
+- **Interrupted GIF frame:** this case doesn't reset. If a clip upload stops
+  partway through a frame's data, the next header gets status 5, as if it
+  were accepted, but the new data is added to the old frame. To clear it,
+  send command 5 parts until the frame's size is exceeded (status 2). To
+  clear any state, send command 30 with no data: status 2 means idle, and
+  status 5 means a frame or slideshow is unfinished. The uploader does this
+  before each upload and after a failure. It also keeps frame sizes off
+  multiples of 52, so the extra parts can't complete a frame by accident.
+- **Partial clips:** the clip entry is created by the clip header, so a
+  failed clip upload leaves an incomplete clip. Delete it with d0004.
+- **Clip count of 0 or less:** creating a clip then writes to entry 0
+  without checking that it's empty (entity command 0, also used by BLE).
+  Deletes make the count too low, so after enough of them a new clip could
+  replace a stored clip and orphan its frames. The USB uploader refuses a
+  clip when command 2 lists nothing. `tools/beam_upload.py` doesn't check
+  this yet.
 - **Progress screen:** the button switches to its progress screen before it
   checks the header's ID and slot. Guess: after a refused or interrupted
   upload, the screen stays until the next finished upload or a restart. So
@@ -702,8 +727,12 @@ decoder, slot writer, and image list. The slot stores the decoded picture
 it the active content, so it shows without an Activate command. Confirmed
 2026-12-06.
 
-**Uploader:** `tools/beam_usb_upload.py` uploads one still image. It only
-prints its plan unless given `--send`.
+A GIF clip needs an Activate (8) at the end. Guess: each stored frame
+becomes the active image, so without it the display stays on the last frame.
+
+**Uploader:** `tools/beam_usb_upload.py` uploads a still image or a GIF
+clip. It only prints its plan unless given `--send`. GIF uploads are tested
+only against a simulated button, including an interruption at every packet.
 
 **First USB upload (confirmed 2026-12-06).** Uploaded
 `samples/usb_test.png` (11,480 JPEG bytes) with ID `0x7e570040`:

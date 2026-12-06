@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""Upload a single image to a BEAM button over USB, without Bluetooth.
+"""Upload an image or GIF to a BEAM button over USB, without Bluetooth.
 
 Uses Transfer (command 30) from the desktop app's packet protocol. See "USB
 transfer" in docs/protocol.md. By default it only prints the plan and doesn't
 open the port. Nothing is sent unless you pass --send.
 
-With --send, it first reads the image list and the free slots, and stops
-before the upload if the ID is already listed or there's no room. Then it
-sends a header, the JPEG in 52-byte parts, and waits while the button stores
-the image. Last, it reads the list again to check the result.
+With --send, it first clears any unfinished transfer, reads the content lists
+and the free slots, and stops before the upload if the ID is already listed or
+there's no room. Then it sends each picture as a header and 52-byte parts, and
+waits while the button stores it. A GIF starts with a clip header and ends
+with Activate, so the clip plays. Last, it reads the list again to check the
+result.
 
-It can send only these commands: 0 (poll for a result), 1 (list images), 5
-(next part or upload data), 11 (free slots), and 30 (transfer).
+It can send only these commands: 0 (poll for a result), 1 and 2 (list images
+and GIF clips), 5 (next part or upload data), 8 (activate), 11 (free slots),
+and 30 (transfer).
 
 During an upload, don't press the button's buttons, unplug it, or upload over
 Bluetooth: both uploads use the same memory.
@@ -19,6 +22,7 @@ Bluetooth: both uploads use the same memory.
 Examples:
     python3 tools/beam_usb_upload.py photo.png --id 0x7e570040          # plan
     python3 tools/beam_usb_upload.py photo.png --id 0x7e570040 --send   # upload
+    python3 tools/beam_usb_upload.py anim.gif --id 0x7e570041           # GIF plan
 """
 
 import argparse
@@ -29,8 +33,9 @@ import time
 from beam_upload import le, load_frames, stm32_crc32
 from beam_usb import BUSY, MARKER, MORE, NEXT_PART, OK, Button
 
-POLL, TRANSFER = 0, 30
-TYPE_IMAGE = 1
+POLL, ACTIVATE, TRANSFER = 0, 8, 30
+TYPE_IMAGE, TYPE_GIF = 1, 3
+INVALID = 2
 PART = 52                  # most data bytes in one packet
 # The receive buffer holds 480,000 bytes and the firmware doesn't check the
 # size, so stay far below that. A 400x400 JPEG is normally under 60 KB.
@@ -41,7 +46,7 @@ STATUS = {1: "the content ID already exists", 2: "invalid packet or state",
 
 
 def packet(code: int, data: bytes = b"") -> bytes:
-    if code not in (POLL, NEXT_PART, TRANSFER):
+    if code not in (POLL, NEXT_PART, ACTIVATE, TRANSFER):
         raise ValueError(f"command {code} isn't allowed here")
     if len(data) > PART:
         raise ValueError("too much data for one packet")
@@ -49,12 +54,26 @@ def packet(code: int, data: bytes = b"") -> bytes:
     return head + stm32_crc32(head).to_bytes(4, "little")
 
 
-def build_upload(jpeg: bytes, content_id: int):
-    """Return (header packet, [data packets])."""
-    if not jpeg.startswith(b"\xff\xd8") or not 0 < len(jpeg) <= MAX_JPEG:
-        raise ValueError(f"need a JPEG of at most {MAX_JPEG} bytes")
-    header = packet(TRANSFER, le(content_id, 8) + le(len(jpeg), 4) + bytes([TYPE_IMAGE]))
+def build_file(jpeg: bytes, content_id: int, duration_ms=None):
+    """Return (header packet, [data packets]) for an image or one GIF frame."""
+    if not jpeg.startswith(b"\xff\xd8") or not 0 < len(jpeg) < MAX_JPEG:
+        raise ValueError(f"need a JPEG smaller than {MAX_JPEG} bytes")
+    extra = b""
+    if duration_ms is not None:
+        # clear_transfer() ends an unfinished frame by sending too much data.
+        # It must never hit the frame's exact size, so avoid multiples of PART.
+        # Decoders ignore bytes after the end of a JPEG.
+        if len(jpeg) % PART == 0:
+            jpeg += b"\0"
+        extra = le(min(max(duration_ms // 10, 1), 0xFFFF), 2)  # units of 10 ms
+    header = packet(TRANSFER, le(content_id, 8) + le(len(jpeg), 4) + bytes([TYPE_IMAGE]) + extra)
     return header, [packet(NEXT_PART, jpeg[i:i + PART]) for i in range(0, len(jpeg), PART)]
+
+
+def build_clip_header(count: int, content_id: int) -> bytes:
+    if not 2 <= count <= 24:
+        raise ValueError("a GIF clip needs 2 to 24 frames")
+    return packet(TRANSFER, le(content_id, 8) + le(count, 4) + bytes([TYPE_GIF]))
 
 
 def describe(status):
@@ -79,84 +98,156 @@ def wait_result(button, seconds):
     raise RuntimeError("the button stayed busy")
 
 
-def read_state(button):
-    data = button.read(1)
-    ids = [int.from_bytes(data[i:i + 8], "little") for i in range(0, len(data), 8)]
-    return ids, button.read(11)[0]
-
-
-def upload(button, header, parts, content_id):
-    ids, free = read_state(button)
-    print(f"Before: {len(ids)} images and frames, {free} free slots.")
-    if content_id in ids:
-        raise RuntimeError("that content ID is already stored. Nothing was uploaded")
-    if free <= ORPHANED_SLOTS:
-        raise RuntimeError("no usable free slot. Nothing was uploaded")
-
-    start = time.monotonic()
-    _, status, _ = button.transact(header)
+def run(button, request, seconds):
+    """Queue one packet and return the command's final status."""
+    _, status, _ = button.transact(request)
     if status != BUSY:
-        raise RuntimeError(f"header not queued: {describe(status)}")
-    status = wait_result(button, 60)
+        raise RuntimeError(f"command {request[1]} not queued: {describe(status)}")
+    return wait_result(button, seconds)
+
+
+def clear_transfer(button):
+    """Return the button's transfer state to idle. Harmless if it's idle.
+
+    An empty transfer packet resets every state except a half-received GIF
+    frame or slideshow, which answers "more". Sending too much data ends that.
+    """
+    for _ in range(1200):  # collect any result left over from earlier
+        if button.transact(packet(POLL), timeout=30)[:2] == (POLL, OK):
+            break
+        time.sleep(0.1)
+    else:
+        raise RuntimeError("the button stayed busy")
+    filler = packet(NEXT_PART, bytes(PART))
+    for _ in range(3):
+        status = run(button, packet(TRANSFER), 60)
+        if status == INVALID:
+            return
+        if status != MORE:
+            break
+        for _ in range(MAX_JPEG // PART + 2):
+            _, status, _ = button.transact(filler)
+            if status != MORE:
+                break
+        if status == BUSY:
+            wait_result(button, 120)
+    raise RuntimeError("couldn't clear an unfinished transfer")
+
+
+def read_ids(button, code):
+    data = button.read(code)
+    return [int.from_bytes(data[i:i + 8], "little") for i in range(0, len(data), 8)]
+
+
+def send_file(button, header, parts, last_status):
+    """Send one image or frame. last_status is the expected final status."""
+    start = time.monotonic()
+    status = run(button, header, 60)
     if status != MORE:
         raise RuntimeError(f"header refused: {describe(status)}")
-    print(f"Header accepted after {time.monotonic() - start:.1f} s.")
-
-    data_start = time.monotonic()
+    ready = time.monotonic()
     for n, part in enumerate(parts):
         # Never resend a part: the button would append it twice.
         _, status, _ = button.transact(part)
         expected = BUSY if n == len(parts) - 1 else MORE
         if status != expected:
             raise RuntimeError(f"part {n + 1} of {len(parts)}: {describe(status)}")
-    print(f"Sent {len(parts)} parts in {time.monotonic() - data_start:.1f} s.")
-
+    sent = time.monotonic()
     status = wait_result(button, 120)
-    if status != OK:
-        raise RuntimeError(f"the button didn't store the image: {describe(status)}")
-    print(f"Stored. Total time {time.monotonic() - start:.1f} s.")
+    if status != last_status:
+        raise RuntimeError(f"the button didn't store the picture: {describe(status)}")
+    print(f"  slot ready {ready - start:.1f} s, {len(parts)} parts {sent - ready:.1f} s, "
+          f"stored {time.monotonic() - sent:.1f} s")
 
-    ids_after, free_after = read_state(button)
+
+def upload(button, clip_header, files, content_id):
+    """Upload one image, or a GIF clip if clip_header is given."""
+    clear_transfer(button)
+    ids, free = read_ids(button, 1), button.read(11)[0]
+    print(f"Before: {len(ids)} images and frames, {free} free slots.")
+    if content_id in ids:
+        raise RuntimeError("that content ID is already stored. Nothing was uploaded")
+    if free - ORPHANED_SLOTS < len(files):
+        raise RuntimeError("not enough usable free slots. Nothing was uploaded")
+    if clip_header:
+        # With a clip count of 0 or less, the firmware writes the new clip to
+        # entry 0 without checking that it's empty.
+        clips = read_ids(button, 2)
+        if not clips:
+            raise RuntimeError("the button's clip count is 0, so a new clip could replace "
+                               "a stored one. Nothing was uploaded")
+        if content_id in clips:
+            raise RuntimeError("that clip ID is already stored. Nothing was uploaded")
+
+    start = time.monotonic()
+    try:
+        if clip_header:
+            status = run(button, clip_header, 60)
+            if status != MORE:
+                raise RuntimeError(f"clip header refused: {describe(status)}")
+        for n, (header, parts) in enumerate(files):
+            print(f"Picture {n + 1} of {len(files)}:")
+            send_file(button, header, parts, OK if n == len(files) - 1 else MORE)
+    except (RuntimeError, KeyboardInterrupt):
+        print("The upload failed. Clearing the button's transfer state...")
+        time.sleep(0.5)  # let a late reply arrive, so it isn't mistaken for a new one
+        clear_transfer(button)
+        if clip_header:
+            print(f"Part of clip 0x{content_id:x} might be stored. Check factory menu option 15.")
+        raise
+    print(f"Stored. Upload time {time.monotonic() - start:.1f} s.")
+
+    if clip_header:
+        status = run(button, packet(ACTIVATE, le(content_id, 8)), 30)
+        if status != OK:
+            raise RuntimeError(f"the clip is stored, but didn't activate: {describe(status)}")
+        print("Activated the clip.")
+
+    ids_after, free_after = read_ids(button, 1), button.read(11)[0]
     print(f"After: {len(ids_after)} images and frames, {free_after} free slots.")
-    if sorted(ids_after) != sorted(ids + [content_id]) or free_after != free - 1:
-        raise RuntimeError("the list or free slots don't match one new image. "
+    if (sorted(ids_after) != sorted(ids + [content_id] * len(files))
+            or free_after != free - len(files)):
+        raise RuntimeError("the list or free slots don't match the upload. "
                            "Check factory menu option 15")
-    print("The new ID is listed, all earlier content is still listed, and one slot was used.")
+    print(f"The new ID is listed, all earlier content is still listed, "
+          f"and {len(files)} slot(s) were used.")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("image", help="any still image Pillow can open")
+    parser.add_argument("image", help="any image Pillow can open; a multi-frame GIF uploads as a clip")
     parser.add_argument("--id", type=lambda v: int(v, 0),
                         help="content ID, never used before (default: random 32-bit value)")
-    parser.add_argument("--jpeg", help="save the encoded JPEG here, to inspect it")
+    parser.add_argument("--jpeg", help="save the (first) encoded JPEG here, to inspect it")
     parser.add_argument("--port", help="serial device, for example /dev/cu.usbmodem1234")
     parser.add_argument("--raw", action="store_true", help="also print each packet sent")
     parser.add_argument("--send", action="store_true", help="really upload (default: print the plan)")
     args = parser.parse_args()
 
     is_gif, frames = load_frames(args.image)
-    if is_gif:
-        sys.exit("This tool uploads still images only.")
-    jpeg = frames[0][0]
     content_id = args.id if args.id is not None else secrets.randbits(31) | 0x80000000
     if not 0 < content_id < 2**64 - 1:
         sys.exit("Content ID must be between 1 and 2^64 - 2.")
     if args.jpeg:
         with open(args.jpeg, "wb") as f:
-            f.write(jpeg)
+            f.write(frames[0][0])
 
-    header, parts = build_upload(jpeg, content_id)
-    print(f"{args.image}: {len(jpeg)} JPEG bytes, content ID 0x{content_id:x}")
+    clip_header = build_clip_header(len(frames), content_id) if is_gif else None
+    files = [build_file(jpeg, content_id, ms if is_gif else None) for jpeg, ms in frames]
+    kind = f"GIF clip, {len(frames)} frames" if is_gif else "single image"
+    print(f"{args.image}: {kind}, content ID 0x{content_id:x}")
     print("Plan:")
-    print("  1. Read the image list (1) and free slots (11).")
-    print(f"  2. Header:     {header.hex(' ')}")
-    print(f"  3. First part: {parts[0].hex(' ')}")
-    print(f"     Last part:  {parts[-1].hex(' ')}")
-    print(f"     {len(parts)} parts in all")
-    print(f"  4. Poll:       {packet(POLL).hex(' ')} until the button is done")
-    print("  5. Read the image list and free slots again.")
+    print("  Clear any unfinished transfer, then read the content lists and free slots.")
+    if clip_header:
+        print(f"  Clip header: {clip_header.hex(' ')}")
+    for n, ((header, parts), (jpeg, ms)) in enumerate(zip(files, frames)):
+        print(f"  Picture {n + 1}: {len(jpeg)} JPEG bytes" + (f", {ms} ms" if is_gif else ""))
+        print(f"    header: {header.hex(' ')}")
+        print(f"    {len(parts)} parts, the last: {parts[-1].hex(' ')}")
+    if clip_header:
+        print(f"  Activate: {packet(ACTIVATE, le(content_id, 8)).hex(' ')}")
+    print("  Read the image list and free slots again.")
     if not args.send:
         print("\nPrint-only. Nothing was sent. Add --send to upload.")
         return
@@ -164,7 +255,7 @@ def main():
     import serial  # pyserial; only when really sending
     from beam_serial import find_port
     with serial.Serial(find_port(args.port), 115200, timeout=0.05) as port:
-        upload(Button(port, args.raw), header, parts, content_id)
+        upload(Button(port, args.raw), clip_header, files, content_id)
 
 
 if __name__ == "__main__":
