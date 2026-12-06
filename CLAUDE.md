@@ -51,6 +51,9 @@ Never do these without the user's explicit approval in the current session:
   can be restored.
 - Holding both buttons while the button starts up on USB power: the
   firmware treats it like option 8 and probably enters DFU mode.
+- Sending any USB serial data that starts with byte `07`: the firmware
+  treats it as a desktop-app packet. Command 7 deletes content, 13 erases
+  the button, and 31 probably enters DFU mode.
 
 Also:
 

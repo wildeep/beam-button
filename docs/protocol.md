@@ -61,7 +61,9 @@ What a Mac app can do with the button, as of 2026-12-05:
   and found that no feature uses the accelerometer. Then confirmed on
   hardware: b0006 lookups, listing a clip's frames with d0006/d0007, slide
   intervals of 20 s and 5 s (changed while the slideshow ran), GIF clips
-  as slides, and accelerometer readings in four positions.
+  as slides, and accelerometer readings in four positions. Found that
+  firmware 1.5.88 does handle the desktop app's USB packets, including a
+  delete (7) and an erase (13); the 2026-12-05 conclusion was wrong.
 
 ## Open questions and planned tests
 
@@ -93,16 +95,20 @@ before the Mac app is designed. These come before the numbered list below.
   [Settings tests](#settings-tests). Brightness, dim level, auto dim, and
   auto adjust work. Open: auto off (battery only, so part of F), and
   whether idle seconds (a0005) does anything.
-- **F. Battery and charging.** Battery life, what shows while charging,
-  and whether the battery level (2a19) is accurate.
+- **F. Battery and charging.** Started 2026-12-06. On USB power the gauge
+  (factory option 4) reads 4191 mV, 100%, and "Charging", and 2a19 reads
+  100%. Still to test unplugged: battery life, the battery level as it
+  drops, auto off, and what shows while charging.
 - **G. The accelerometer.** Answered 2026-12-06: it works, but no
   feature uses it. It's turned on at startup and read only by factory
   menu option 2. See [Accelerometer](#accelerometer).
-- **H. The USB command set.** Answered 2026-12-05 from the app and the
-  firmware: the app's packet format is decoded, but firmware 1.5.88
-  probably doesn't handle it, so there's no USB route for uploads,
-  cleanup, or copying images off. See
-  [Desktop app USB packets](#desktop-app-usb-packets).
+- **H. The USB command set.** Reopened 2026-12-06: firmware 1.5.88 does
+  handle the desktop app's USB packets, which the 2026-12-05 analysis
+  missed. 30 of 32 commands have handlers, including Transfer (30), so
+  USB uploads might work. Command 7 deletes content, 13 erases the
+  button, and 31 opens DFU mode. See
+  [Desktop app USB packets](#desktop-app-usb-packets) and open question
+  10.
 - **I. Unused characteristics.** Answered 2026-12-06 from the firmware;
   see [Unused characteristics](#unused-characteristics). b0006 looks up
   a content ID in flash, c0005 counts a slideshow's slides, and d0006 and
@@ -149,12 +155,19 @@ before the Mac app is designed. These come before the numbered list below.
 
 9. **Reclaim orphaned slots.** The only known method is factory menu
     option 7, which erases all user content (needs approval, and the
-    owner's original files to upload again). The desktop app's `CleanUp`
-    command probably isn't available on firmware 1.5.88. Still to check:
-    whether any firmware path erases slots by their header ID.
-10. **Confirm that the button ignores desktop app packets.** Send one
-    Ping packet (`07 07 00 04 01 bf 79 92`) over USB, then a line ending
-    to clear the menu's input. Low risk, but needs approval.
+    owner's original files to upload again). The USB `CleanUp` packet
+    (17) exists in firmware 1.5.88, but it runs
+    `entityMgmtDropInvalGifs`, which walks the 22 clip entries and
+    deletes broken clips, so guess: it doesn't free slots that belong to
+    no clip. Still to check: whether any firmware path erases slots by
+    their header ID.
+10. **Map the USB packet commands.** Found 2026-12-06: firmware 1.5.88
+    does handle the desktop app's USB packets; see
+    [Desktop app USB packets](#desktop-app-usb-packets). Decode each
+    handler, especially 30 (Transfer, a possible USB upload) and the
+    read-only ones (1–4, 6, 9–12, 14–16, 20, 24, 32), before sending any
+    packet. **Don't send the planned Ping packet**: command 7 deletes
+    content.
 
 ### Lower priority
 
@@ -272,6 +285,7 @@ unrecognized line might print the menu.
 | --- | --- | --- |
 | 2. Test Accelerometer | Prints `chipId = 0x33, x = …, y = …, z = …` about three times a second until a line ending arrives, then shows the menu again. See [Accelerometer](#accelerometer) | Confirmed 2026-12-06 |
 | 3. Test Ambient Light Sensor | Prints `Light sensor voltage = …` every 250 ms until a line ending arrives, then shows the menu again. Read about 0.02 V throughout, even under a flashlight, while auto adjust responded. Guess: it prints a stored value that isn't the one auto adjust reads | Confirmed 2026-12-06 |
+| 4. Test Gas Gauge | Prints `ChipId = 0x14, voltage = 4191 mVdc, charge Percentage = 100% charger status = Charging` repeatedly until a line ending arrives. 0x14 is the STC3115's chip ID. Read on USB power | Confirmed 2026-12-06 |
 | 6. Show Software Version | `board ID = FF2`, `Firmware version 1.5.88 -- Built on Apr 25 2019 -- at 07:54:52` | Confirmed 2026-12-03 |
 | 5. Display Static Images | Echo `5`, then nothing else for about 26 seconds, then the menu again. Sends no image data over USB. The display cycles through built-in images: battery charge status, single image and slideshow icons, red, green, and blue test screens, black, and the BEAM logo | Confirmed 2026-12-03 |
 | 14. Dump slot Header | Table of 128 flash slots; see [Image storage](#image-storage) | Confirmed 2026-12-03 |
@@ -463,15 +477,26 @@ reply is complete when its length equals byte 3 plus 4.
 "Read images" returns content IDs (`toUuidsList`), not image data, so even
 where it works it wouldn't copy images off the button.
 
-**Firmware 1.5.88 probably doesn't handle these packets (from the
-firmware, 2026-12-05).** Its USB code is only the factory menu
-(`CDC_RunMenuStateMachine`), and its upload engine is called only from the
-BLE e0001 handler. No other code reaches it. The app's error messages match
-the BLE upload errors, which suggests the same engine sits behind both in
-firmware that has the USB packets. Guess: those packets belong to other
-firmware, such as a business model or a later version. The app asks for a
-firmware upgrade when the button reports a version below a minimum from
-BEAM's server.
+**Firmware 1.5.88 handles these packets (from the firmware,
+2026-12-06).** This corrects the 2026-12-05 conclusion, which missed a
+jump table. The USB receive code in the factory menu (around 0x08018398)
+checks each buffer: when the first byte is `07` and the second is below
+0x22, it passes the buffer to a packet parser (0x0801b61e) instead of the
+menu. The parser validates the packet (0x0801b1e2) and dispatches on the
+command code (jump table at 0x0801b70a). Every code from 1 to 32 has a
+handler except 5 and 18. Handlers read so far:
+
+| Code | App name | What the firmware does |
+| --- | --- | --- |
+| 7 | Ping, delete | **Deletes content.** Data byte 0 picks the type (1 image, 2 slideshow, 3 GIF clip), bytes 1–8 are the content ID, then entity command 1 (delete). A Ping with no data would act on leftover buffer bytes |
+| 13 | Erase content | **Erases the button**: calls the brightness setter with `de`, the same as writing `de` to a0002 |
+| 17 | Clean up | Runs `entityMgmtDropInvalGifs`: deletes GIF clips with missing frames |
+| 30 | Transfer | Calls 0x0801aae8, which looks like an upload state machine. Not yet decoded |
+| 31 | Open DFU | Not decoded. Guess: enters DFU mode, like factory option 8 |
+| 32 | Read battery | Returns 2 bytes from the battery gauge data: the charge percentage, then the low byte of the voltage in mV |
+
+**Never send a packet that starts with `07` over USB** without decoding
+its handler first and getting the owner's approval.
 
 **Firmware files are still online.** The Internet Archive saved a listing of
 `firmware.beamauthentic.com` from August 17, 2019. It lists firmware files
