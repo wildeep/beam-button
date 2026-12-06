@@ -7,7 +7,7 @@ firmware** or **from the app** (read in code, not tested), or **guess**.
 
 ## Status
 
-What a Mac app can do with the button, as of 2026-12-05:
+What a Mac app can do with the button, as of 2026-12-06:
 
 | Capability | Status | Details |
 | --- | --- | --- |
@@ -23,7 +23,8 @@ What a Mac app can do with the button, as of 2026-12-05:
 | Change settings (brightness, auto adjust, auto dim, dim level) | Confirmed | Each takes effect at once. Auto off needs battery power to test. See [Settings tests](#settings-tests) |
 | Work on battery power | Confirmed, except uploads | Connects and reads on battery. Upload on battery untested. See [Battery tests](#battery-tests) |
 | Reclaim the 35 orphaned slots | No method yet | [Orphaned slots](#orphaned-slots) |
-| Copy images off the button | No method known | BLE has no read channel for image data |
+| Upload over USB (command 30) | From the firmware, untested | A second upload path for images, GIF clips, and slideshows. See [USB transfer](#usb-transfer) |
+| Copy images off the button | No method known | Neither BLE nor the USB packets have a read channel for image data |
 | Mac app | Not started | |
 
 ## Progress
@@ -66,7 +67,9 @@ What a Mac app can do with the button, as of 2026-12-05:
   delete (7) and an erase (13); the 2026-12-05 conclusion was wrong.
   Battery tests: connected and read on battery, found that a connection
   keeps the button advertising, and tested auto off. Replugging USB
-  showed no charging screen.
+  showed no charging screen. Decoded the USB packet protocol from the
+  firmware: the request checks, the busy-then-result flow, status
+  codes, every command handler, and a USB upload path (command 30).
 
 ## Open questions and planned tests
 
@@ -107,9 +110,11 @@ before the Mac app is designed. These come before the numbered list below.
   menu option 2. See [Accelerometer](#accelerometer).
 - **H. The USB command set.** Reopened 2026-12-06: firmware 1.5.88 does
   handle the desktop app's USB packets, which the 2026-12-05 analysis
-  missed. 30 of 32 commands have handlers, including Transfer (30), so
-  USB uploads might work. Command 7 deletes content, 13 erases the
-  button, and 31 opens DFU mode. See
+  missed. Decoded 2026-12-06: 30 of 32 commands have handlers, including
+  reads of settings, counts, and content IDs, and Transfer (30), a full
+  upload path for images, GIF clips, and slideshows over USB. Command 7
+  deletes content, 13 erases the button, 17 deletes broken clips, and 31
+  restarts, probably into DFU mode. Nothing sent yet. See
   [Desktop app USB packets](#desktop-app-usb-packets) and open question
   10.
 - **I. Unused characteristics.** Answered 2026-12-06 from the firmware;
@@ -168,13 +173,15 @@ before the Mac app is designed. These come before the numbered list below.
     deletes broken clips, so guess: it doesn't free slots that belong to
     no clip. Still to check: whether any firmware path erases slots by
     their header ID.
-10. **Map the USB packet commands.** Found 2026-12-06: firmware 1.5.88
-    does handle the desktop app's USB packets; see
-    [Desktop app USB packets](#desktop-app-usb-packets). Decode each
-    handler, especially 30 (Transfer, a possible USB upload) and the
-    read-only ones (1–4, 6, 9–12, 14–16, 20, 24, 32), before sending any
-    packet. **Don't send the planned Ping packet**: command 7 deletes
-    content.
+10. **Test the USB packet commands.** Decoded 2026-12-06 from the
+    firmware; see [Desktop app USB packets](#desktop-app-usb-packets).
+    Planned, in order, each with the owner's approval: Read firmware
+    version (10), sent twice to get past the busy reply; then the other
+    read-only commands (1–4, 9, 11, 12, 14, 20, 22, 24, 26, 28, 32);
+    then a single-image upload with Transfer (30). Still to learn:
+    which content type each list command (1–3) returns, and whether a
+    USB upload is faster or slower than BLE. **Never send 7, 13, 17, or
+    31.**
 
 ### Lower priority
 
@@ -447,7 +454,8 @@ its contents:
 ### Desktop app USB packets
 
 Decoded 2026-12-05 from the Mac app's code (`MAC-Beam-1.0.95`, which kept
-its C++ symbols). Not tested on the button.
+its C++ symbols), and on 2026-12-06 from the firmware. Not tested on the
+button.
 
 Each command is a class with a `commandCode()`. The packet
 (`RPCCommand::commandPackage`) is:
@@ -486,24 +494,141 @@ where it works it wouldn't copy images off the button.
 
 **Firmware 1.5.88 handles these packets (from the firmware,
 2026-12-06).** This corrects the 2026-12-05 conclusion, which missed a
-jump table. The USB receive code in the factory menu (around 0x08018398)
-checks each buffer: when the first byte is `07` and the second is below
-0x22, it passes the buffer to a packet parser (0x0801b61e) instead of the
-menu. The parser validates the packet (0x0801b1e2) and dispatches on the
-command code (jump table at 0x0801b70a). Every code from 1 to 32 has a
-handler except 5 and 18. Handlers read so far:
+jump table. Nothing in this section has been sent to the button yet.
 
-| Code | App name | What the firmware does |
-| --- | --- | --- |
-| 7 | Ping, delete | **Deletes content.** Data byte 0 picks the type (1 image, 2 slideshow, 3 GIF clip), bytes 1–8 are the content ID, then entity command 1 (delete). A Ping with no data would act on leftover buffer bytes |
-| 13 | Erase content | **Erases the button**: calls the brightness setter with `de`, the same as writing `de` to a0002 |
-| 17 | Clean up | Runs `entityMgmtDropInvalGifs`: deletes GIF clips with missing frames |
-| 30 | Transfer | Calls 0x0801aae8, which looks like an upload state machine. Not yet decoded |
-| 31 | Open DFU | Not decoded. Guess: enters DFU mode, like factory option 8 |
-| 32 | Read battery | Returns 2 bytes from the battery gauge data: the charge percentage, then the low byte of the voltage in mV |
+The USB receive code in the factory menu (around 0x08018398) checks each
+buffer: when the first byte is `07` and the second is below 0x22, it
+passes the buffer to a packet parser (0x0801b61e) instead of the menu.
 
-**Never send a packet that starts with `07` over USB** without decoding
-its handler first and getting the owner's approval.
+#### Request format
+
+The validation function (0x0801b1e2) checks:
+
+- Byte 0 is `07`.
+- Byte 1, the command code, is 32 or less.
+- Byte 3, the length L, is below 57 (0x39). L is the data length + 4, so
+  a packet carries at most 52 data bytes.
+- The USB buffer is exactly L + 4 bytes: one packet per USB write.
+- The checksum, in the 4 bytes after the first L bytes, matches the CRC
+  of those L bytes, zero-padded to a multiple of 4. The CRC is the same
+  as for BLE uploads (`stm32_crc32` in `tools/beam_upload.py`), stored
+  little-endian.
+
+Byte 2 isn't checked; the app sends `00`. A packet that fails a check
+gets status 2, or status 3 for a bad checksum.
+
+#### Replies and the busy flow
+
+The parser doesn't run a command at once. A valid packet is copied to a
+queue, and the button replies with status 7 (busy). A main-loop task
+(0x0801b6d8) runs the command and stores its reply. The next valid
+packet, whatever its command, gets that stored reply and is otherwise
+ignored. So to run a command, send its packet, then send any valid
+packet (the same one is simplest) to collect the result.
+
+A reply has the same layout as a request, with the status in byte 2:
+
+| Bytes | Value |
+| --- | --- |
+| 1 | `07` |
+| 1 | Command code |
+| 1 | Status |
+| 1 | Length: data length + 4 |
+| n | Data, at most 52 bytes |
+| 4 | Checksum |
+
+The reply builder (0x0801b252) pads the CRC input to the next multiple
+of 4, but adds a full 4 bytes when the length is already a multiple of
+4. Those 4 bytes are whatever was in the buffer, so the checksum of a
+reply with no data, such as the busy reply, can't be checked. Guess:
+the app doesn't check it either.
+
+Status codes, from the handlers:
+
+| Status | Meaning |
+| --- | --- |
+| 0 | Done |
+| 1 | Transfer: the content ID already exists (guess) |
+| 2 | Invalid: unknown command, bad packet, bad value, or not found |
+| 3 | Bad checksum |
+| 4 | Failed: content already exists or couldn't be stored (guess) |
+| 5 | More to come: send command 5 to continue |
+| 6 | No room: no free slot, or the reply buffer is too small |
+| 7 | Busy: the command is queued; send another packet for the result |
+
+**Command 5 continues the last command** that returned status 5. The
+firmware remembers that command and runs it again with a continue flag.
+Any other command resets it. During a transfer (30), command 5 packets
+carry the content data and are handled at once, without the busy step.
+
+#### Commands
+
+The handlers, from the jump table at 0x0801b70a. Names in the second
+column come from the app; behavior comes from the firmware.
+
+| Code | App name | Data sent | What the firmware does | Safe to send |
+| --- | --- | --- | --- | --- |
+| 1 | Read images | none | Lists content IDs, 6 per reply (8 bytes each). Status 5 means more; continue with command 5 | Yes (read-only) |
+| 2 | Read GIFs | none | Same, for another content type | Yes (read-only) |
+| 3 | Read slideshow | none | Same, for another content type | Yes (read-only) |
+| 4 | Read slideshow images | 8-byte ID | Same, for the items inside the content with that ID. The packet must be exactly 16 bytes | Yes (read-only) |
+| 5 | Next part | depends | Continues the last command; carries data during a transfer | Only as part of 1–4, 12, or 30 |
+| 6 | Read MAC address | none | Returns the Bluetooth address. Private: don't record it | Yes (read-only) |
+| 7 | Ping, delete | type + 8-byte ID | **Deletes content.** Data byte 0 picks the type (1 image, 2 slideshow, 3 GIF clip), bytes 1–8 are the content ID, then entity command 1 (delete). A Ping with no data would act on leftover buffer bytes | **No** |
+| 8 | Activate | 8-byte ID | Shows that content, like writing a0001 (entity command 2) | Yes (changes the display only) |
+| 9 | Read name | none | Returns the device name | Yes (read-only) |
+| 10 | Read firmware version | none | Returns `1.5.88` (6 bytes) | Yes (read-only) |
+| 11 | Free slots | none | Returns the number of free slots (1 byte) | Yes (read-only) |
+| 12 | Read log | none | Returns the debug log from a 1 KB RAM ring buffer, 52 bytes at a time, with status 5 until the end | Yes (read-only) |
+| 13 | Erase content | none | **Erases the button**: calls the brightness setter with `de`, the same as writing `de` to a0002 | **No** |
+| 14 | Read board ID | none | Returns the board ID string | Yes (read-only) |
+| 15 | Read device serial | none | Returns the DSN (16 bytes). Private | Yes (read-only) |
+| 16 | Read plant number | none | Returns the PSN (16 bytes). Private | Yes (read-only) |
+| 17 | Clean up | none | Runs `entityMgmtDropInvalGifs`: deletes GIF clips with missing frames | **No** (deletes) |
+| 18 | Cancel upload | — | No handler: status 2 | No need |
+| 19 | Set charging display | two 8-byte IDs | `entityMgmtSetChrgScreenUID`: checks that the second ID exists and that the first is a slideshow containing it, saves it as that slideshow's charging screen, then `entityMgmtShowChrgScreen` | Ask first (writes a setting) |
+| 20 | Read brightness | none | Same value as a0002 | Yes (read-only) |
+| 21 | Set brightness | 1 byte | Same setter as a0002, but rejects values above 100 with status 2, so `de` can't erase through it | Ask first (setting) |
+| 22 / 23 | (not in the app) | none / 1 byte | Read / set auto adjust (a0003). 23 accepts only 0 or 1 | 22 yes; 23 ask first |
+| 24 / 25 | Read / set dim level | none / 1 byte | Same as a000a. 25 rejects values above 100 | 24 yes; 25 ask first |
+| 26 / 27 | (not in the app) | none / 1 byte | Read / set auto dim (a000b). 27 accepts only 0 or 1 and passes it as a 1-byte value to a setter that expects 2 bytes. Guess: it can only turn auto dim off, or does nothing | 26 yes; 27 ask first |
+| 28 / 29 | (not in the app) | none / 1 byte | Read / set auto off (a000c). 29 has the same 0-or-1 limit as 27 | 28 yes; 29 ask first |
+| 30 | Transfer | header, then data in command 5 packets | Uploads content; see [USB transfer](#usb-transfer) | **No**, until tested by plan |
+| 31 | Open DFU | none | Stops USB, waits, and restarts. Guess: into DFU mode, like factory option 8 | **No** |
+| 32 | Read battery | none | Returns 2 bytes from the battery gauge data: the charge percentage, then the low byte of the voltage in mV | Yes (read-only) |
+
+The list commands (1–4) use a table of function pointers that the
+startup code sets up in RAM, so which content type each one lists comes
+from the app's names, not the firmware. Guess.
+
+#### USB transfer
+
+Command 30 (0x0801aae8) is a second upload path, separate from the BLE
+upload service. From the firmware; not tested. Its first packet is a
+header:
+
+| Bytes | Image or GIF frame | Slideshow | GIF clip |
+| --- | --- | --- | --- |
+| 0–7 | Content ID | Slideshow ID | Clip ID |
+| 8–11 | Data size in bytes (32-bit) | Slide count (16-bit), then seconds per slide (16-bit) | Frame count, 2 to 24 (32-bit) |
+| 12 | Type `01` | Type `02` | Type `03` |
+| 13–14 | Frame duration (16-bit), only for frames inside a clip | — | — |
+
+The seconds per slide must be 5, 10, 20, 30, 60, 300, 1200, or 3600, the
+same set as c0008. An image header claims a slot right away (status 6
+if none is free).
+
+After the header, the host sends the data in command 5 packets, up to 52
+bytes each. The button answers status 5 until it has the declared size,
+or status 2 if more arrives. At the full size it answers 7 (busy), stores
+the content, and returns the result on the next packet. For a slideshow
+the data is the slide IDs, 8 bytes each. For a GIF clip, each frame is
+its own image header (type `01` with a frame duration) and data, and the
+button returns status 5 after each frame until the last.
+
+52-byte packets make a 30 KB image about 600 packets, each answered
+before the next. Guess: slower than BLE, but it doesn't need Bluetooth
+at all.
 
 **Firmware files are still online.** The Internet Archive saved a listing of
 `firmware.beamauthentic.com` from August 17, 2019. It lists firmware files
