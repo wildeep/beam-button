@@ -20,7 +20,7 @@ What a Mac app can do with the button, as of 2026-12-05:
 | Delete a single image (b0004) | Confirmed | Frees the image's slot. See [Deleting content](#deleting-content) |
 | Create and delete a slideshow (c service) | Confirmed, with a limit | The interval stays at 10 s whatever is written to c0008. `tools/beam_slideshow.py`. See [Slideshow sequence](#slideshow-sequence) |
 | List content over BLE (b0001–b0003, d0001–d0005) | Confirmed | `tools/beam_list.py`. See [Listing content](#listing-content) |
-| Change settings (brightness, auto dim, auto off, dim level) | Untested | Units from the firmware: seconds |
+| Change settings (brightness, auto adjust, auto dim, dim level) | Confirmed | Each takes effect at once. Auto off needs battery power to test. See [Settings tests](#settings-tests) |
 | Work on battery power | Untested | All tests so far ran on USB power |
 | Reclaim the 35 orphaned slots | No method yet | [Orphaned slots](#orphaned-slots) |
 | Copy images off the button | No method known | BLE has no read channel for image data |
@@ -53,6 +53,9 @@ What a Mac app can do with the button, as of 2026-12-05:
   Created, listed, and deleted a three-slide slideshow; a0008 notifies
   each slide change. The slide interval stayed at 10 s whatever was
   written to c0008.
+- **2026-12-06:** Tested the settings over BLE: brightness, dim level and
+  the double press of power, auto dim, and auto adjust from the light
+  sensor all work. Found each setting's accepted values in the firmware.
 
 ## Open questions and planned tests
 
@@ -80,8 +83,10 @@ before the Mac app is designed. These come before the numbered list below.
   listing, and deleting work. Open: why c0008 ignores every write (the
   interval stays at 10 s), what the charging screen (c0009) does, and
   whether a 3-second function hold starts a slideshow.
-- **E. Settings and sensors.** Brightness, auto dim, auto off, dim level,
-  idle seconds, and whether the light sensor adjusts brightness.
+- **E. Settings and sensors.** Answered 2026-12-06; see
+  [Settings tests](#settings-tests). Brightness, dim level, auto dim, and
+  auto adjust work. Open: auto off (battery only, so part of F), and
+  whether idle seconds (a0005) does anything.
 - **F. Battery and charging.** Battery life, what shows while charging,
   and whether the battery level (2a19) is accurate.
 - **G. The accelerometer.** The firmware only identifies and turns it on
@@ -119,16 +124,13 @@ before the Mac app is designed. These come before the numbered list below.
 
 ### Settings
 
-6. **Settings round trip:** read, change, and restore a000b (auto dim),
-    a000c (auto off), a000a (dim level), a0002 (brightness), and a0005
-    (idle seconds). Confirm the units are seconds and see the effect.
+6. **Auto off (a000c) on battery.** Set 300, unplug USB, and wait. Part
+    of capability F.
+7. **Idle seconds (a0005).** From the firmware, nothing reads it except
+    the code that reports it. Guess: it has no effect.
 
 ### Firmware predictions to confirm
 
-7. **A quick double press of power switches to the dim level and back.**
-    No visible change on 2026-12-05, but the dim level (57) is close to the
-    brightness (70). Retest with a000a set to 10, then restore 57. That's a
-    Bluetooth write, so it needs approval.
 8. **A 3-second function hold switches to a slideshow.** It did nothing on
     2026-12-05, as the firmware predicts with no slideshows stored. Retest
     with a slideshow stored (not yet done).
@@ -258,6 +260,7 @@ unrecognized line might print the menu.
 
 | Option | Output | Status |
 | --- | --- | --- |
+| 3. Test Ambient Light Sensor | Prints `Light sensor voltage = …` every 250 ms until a line ending arrives, then shows the menu again. Read about 0.02 V throughout, even under a flashlight, while auto adjust responded. Guess: it prints a stored value that isn't the one auto adjust reads | Confirmed 2026-12-06 |
 | 6. Show Software Version | `board ID = FF2`, `Firmware version 1.5.88 -- Built on Apr 25 2019 -- at 07:54:52` | Confirmed 2026-12-03 |
 | 5. Display Static Images | Echo `5`, then nothing else for about 26 seconds, then the menu again. Sends no image data over USB. The display cycles through built-in images: battery charge status, single image and slideshow icons, red, green, and blue test screens, black, and the BEAM logo | Confirmed 2026-12-03 |
 | 14. Dump slot Header | Table of 128 flash slots; see [Image storage](#image-storage) | Confirmed 2026-12-03 |
@@ -511,7 +514,7 @@ So a hold is anything over 3 seconds, and a second press must start within
 | Press | Display on | Display off |
 | --- | --- | --- |
 | Power, once | Sends the single-press-power event, which probably shows the battery level (the FAQ says so) | Turns the display on at brightness 100, then sends the same event |
-| Power, twice | Switches between the normal brightness and the button dim level (a000a). No visible change on 2026-12-05 with 70 and 57; retest with a lower dim level | Turns the display on and switches the brightness the same way |
+| Power, twice | Switches between the normal brightness and the button dim level (a000a). Confirmed 2026-12-06 with a000a set to 10. With the usual 70 and 57 the change is hard to see | Turns the display on and switches the brightness the same way |
 | Power, hold 3 s | See [Holding power](#holding-power) | Same as with the display on |
 | Function, once | Next image, slide, or GIF step (confirmed) | Display stays off (confirmed 2026-12-05). Restarts advertising (confirmed) |
 | Function, twice | Previous image | No change found |
@@ -646,11 +649,47 @@ Guess.
 
 - **Auto dim (a000b):** The setting is in seconds. When the timer runs out,
   the brightness drops to the button dim level (a000a). Any button press
-  restores the normal brightness and restarts the timer.
+  restores the normal brightness and restarts the timer. Confirmed
+  2026-12-06 on USB power: with 300 s, the display dimmed about 5 minutes
+  after a function press, and a function press brought it back.
 - **Auto off (a000c):** The setting is in seconds. When it runs out, the
   button turns off the same way as a power hold on battery. Auto off is
   turned off while USB power is connected and turned back on when it's
   unplugged.
+
+### Auto adjust
+
+From the firmware, confirmed 2026-12-06. With a0003 = `01`, the button reads
+the ambient light sensor (behind a small hole on the front) as ADC counts
+÷ 4096 × 1.8 V and sets the brightness from this table. The stored
+brightness (a0002) doesn't change, so a0002 still reads its old value.
+
+| Sensor voltage | Brightness |
+| --- | --- |
+| Below 0.36 V | 60 |
+| 0.36 to 0.71 V | 70 |
+| 0.71 to 1.07 V | 80 |
+| 1.07 to 1.43 V | 90 |
+| 1.43 V and up | 100 |
+
+A flashlight on the front made the display brighter, and it dimmed back
+once the light was taken away (confirmed).
+
+### Settings tests
+
+On 2026-12-06, each setting was read, changed, and restored over BLE, on
+USB power. Starting values: a0002 70, a0003 0, a0005 300, a000a 57, a000b
+0, a000c 0. All were restored afterward. Confirmed:
+
+- **Brightness (a0002):** 20 dimmed the display at once, and 70 restored it.
+- **Dim level and double press (a000a):** with a000a at 10, a double press
+  of power dimmed the display visibly.
+- **Auto dim (a000b):** 300 dimmed the display about 5 minutes after the
+  last press. A function press restored full brightness.
+- **Rejected values:** writing 60 to a000b returned no error, but a000b
+  still read 0. A Mac app must read a setting back to know whether a
+  write took effect.
+- **Auto adjust (a0003):** see [Auto adjust](#auto-adjust).
 
 ### Low-power mode
 
@@ -783,17 +822,17 @@ App name: `BEAM_SETTINGS`.
 | Short name | Properties | Value read | App name | Notes |
 | --- | --- | --- | --- | --- |
 | a0001 | read, write | `a8 69 02 00 00 00 00 00` | `ACTIVATE_ENTITY` | Write a content ID (8 bytes) to show that content. Reads back the ID on screen: `0x0269a8` is GIF clip 0, the active entity |
-| a0002 | read, write | `46` (70) | `BRIGHTNESS` | Brightness. Matches the config dump. **`de` erases the button** |
-| a0003 | read, write | `00` | `AUTO_ADJUST` | Matches `autoAdjust` in the config dump |
+| a0002 | read, write | `46` (70) | `BRIGHTNESS` | Brightness, 0–100; larger values are cut to 100 (from the firmware). Takes effect at once (confirmed). **`de` erases the button** |
+| a0003 | read, write | `00` | `AUTO_ADJUST` | `01` sets the brightness from the light sensor (confirmed); `00` is off. Other values are rejected. See [Auto adjust](#auto-adjust) |
 | a0004 | not seen | | `EXPRESSION_INTERVAL` | Not in the first survey |
-| a0005 | read, write | `2c 01` (300) | `IDLE_SECONDS` | Matches the config dump |
+| a0005 | read, write | `2c 01` (300) | `IDLE_SECONDS` | Accepts only 0, 300, 1200, 3600, or 7200 (from the firmware). Nothing else reads it. Guess: no effect |
 | a0006 | read | `26` (38) | `FREE_SPACE` | Free slots. Matches `numFreeSlots = 38` in the entity manager dump. Not temperature |
 | a0007 | read, write | `a4 e9 9f 60` | `CONFIG_ID` | After each upload, the app writes the current Unix time here. So `2021-05-15 15:32:52 UTC` is probably the time of the last upload from the app. Also named `SLIDE_SHOW_SET_MODE` in the app |
 | a0008 | read, notify | `00 00 00 00 19 00 00 00` | `ACTIVE_ID` | Not used in the transfer code. Read the same in every test through 2026-12-04, whatever was on screen. Meaning unknown |
 | a0009 | write | | `BOND_RESET` | **`bd` resets pairing** |
-| a000a | read, write | `39` (57) | `BUTTON_DIM_LEVEL` | Matches the unnamed config byte |
-| a000b | read, write | `00 00` | `AUTO_DIM` | Seconds; 0 is off (from the firmware). See [Auto dim and auto off](#auto-dim-and-auto-off) |
-| a000c | read, write | `00 00` | `AUTO_OFF` | Seconds; 0 is off (from the firmware). Ignored while on USB power |
+| a000a | read, write | `39` (57) | `BUTTON_DIM_LEVEL` | Brightness for auto dim and the double press of power, 0–100 (confirmed). Larger values are rejected |
+| a000b | read, write | `00 00` | `AUTO_DIM` | Seconds: only 0 (off), 300, 1200, 3600, or 7200. Other values are acknowledged but not stored (confirmed). See [Auto dim and auto off](#auto-dim-and-auto-off) |
+| a000c | read, write | `00 00` | `AUTO_OFF` | Seconds: the same five values as a000b (from the firmware). Ignored while on USB power |
 | a000d | write, write without response | | None | The app doesn't use it. Not the image channel |
 | a000e | write | | `PANIC_ENABLE` | SOS feature |
 
