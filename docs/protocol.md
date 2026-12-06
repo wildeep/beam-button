@@ -65,8 +65,8 @@ What a Mac app can do with the button, as of 2026-12-05:
   firmware 1.5.88 does handle the desktop app's USB packets, including a
   delete (7) and an erase (13); the 2026-12-05 conclusion was wrong.
   Battery tests: connected and read on battery, found that a connection
-  keeps the button advertising, tested auto off, and saw the charging
-  screen on replug.
+  keeps the button advertising, and tested auto off. Replugging USB
+  showed no charging screen.
 
 ## Open questions and planned tests
 
@@ -100,8 +100,8 @@ before the Mac app is designed. These come before the numbered list below.
   whether idle seconds (a0005) does anything.
 - **F. Battery and charging.** Mostly answered 2026-12-06; see
   [Battery tests](#battery-tests). Open: battery life (a run of several
-  hours), uploads on battery, and how accurate 2a19 is as the battery
-  empties.
+  hours), uploads on battery, how accurate 2a19 is as the battery
+  empties, and what makes a charging screen appear (none did on replug).
 - **G. The accelerometer.** Answered 2026-12-06: it works, but no
   feature uses it. It's turned on at startup and read only by factory
   menu option 2. See [Accelerometer](#accelerometer).
@@ -838,7 +838,10 @@ On 2026-12-06, with the USB cable unplugged. Confirmed:
   config dump's uptime was unbroken (176,910,336 ms), so the processor
   didn't restart and didn't lose power. This contradicts the guess in
   [Holding power](#holding-power) that dropping PD2 cuts the power.
-- **Plugging USB back in shows the charging screen.**
+- **Plugging USB back in showed no charging screen.** The display kept
+  playing the current GIF clip. The firmware sends a charger-inserted
+  event (see [Charging](#charging)), so guess: a charging screen appears
+  only when one is set (c0009, or `charging_logo_slot`), and none is.
 - **Battery gauge (factory option 4):** 4191 mV, 100%, "Charging" before
   unplugging; 4096 mV, 97%, "Charging" after about 10 minutes on battery.
   2a19 matched the gauge's percentage both times.
@@ -847,7 +850,9 @@ On 2026-12-06, with the USB cable unplugged. Confirmed:
 
 When USB power arrives, the firmware sends a charger-inserted event (event
 6), which probably shows the charging screen (`.charging_logo_slot` in the
-config dump).
+config dump). On 2026-12-06 no charging screen appeared on replug: the
+display kept playing the current GIF clip (confirmed). The config dump
+shows `charging_logo_slot = 0, inactive`.
 
 ### Power tests on the button
 
