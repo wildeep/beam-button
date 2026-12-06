@@ -24,7 +24,7 @@ What a Mac app can do with the button, as of 2026-12-06:
 | Work on battery power | Confirmed, except uploads | Connects and reads on battery. Upload on battery untested. See [Battery tests](#battery-tests) |
 | Reclaim the 35 orphaned slots | No method yet | [Orphaned slots](#orphaned-slots) |
 | Read settings, counts, and content IDs over USB | Confirmed | `tools/beam_usb.py`. The GIF list can be incomplete. See [Desktop app USB packets](#desktop-app-usb-packets) |
-| Upload over USB (command 30) | From the firmware, untested | A second upload path for images, GIF clips, and slideshows. See [USB transfer](#usb-transfer) |
+| Upload over USB (command 30) | From the firmware, untested | A second upload path for images, GIF clips, and slideshows. `tools/beam_usb_upload.py` is ready for a single-image test. See [USB transfer](#usb-transfer) |
 | Copy images off the button | No method known | Neither BLE nor the USB packets have a read channel for image data |
 | Mac app | Not started | |
 
@@ -73,6 +73,8 @@ What a Mac app can do with the button, as of 2026-12-06:
   codes, every command handler, and a USB upload path (command 30).
   Wrote `tools/beam_usb.py` and confirmed 14 read-only commands. The USB
   GIF list misses clips, because the button's clip count is too low.
+  Checked the USB upload's failure paths in the firmware and wrote
+  `tools/beam_usb_upload.py`; nothing uploaded over USB yet.
 
 ## Open questions and planned tests
 
@@ -181,8 +183,12 @@ before the Mac app is designed. These come before the numbered list below.
     firmware; see [Desktop app USB packets](#desktop-app-usb-packets).
     The read-only commands work (confirmed 2026-12-06), except 4, which
     needs a stored slideshow. Planned next, with the owner's approval: a
-    single-image upload with Transfer (30). Still to learn: whether a USB
-    upload is faster or slower than BLE. **Never send 7, 13, 17, or 31.**
+    single-image upload with Transfer (30):
+    `tools/beam_usb_upload.py samples/usb_test.png --id 0x7e570040 --send`.
+    Expect 50 images and 62 free slots afterward, and an upright "USB" on
+    the display. Then show the earlier content again with a0001 and delete
+    the test image with b0004. Still to learn: the upload speed, and
+    whether the image shows by itself. **Never send 7, 13, 17, or 31.**
 
 ### Lower priority
 
@@ -653,8 +659,8 @@ header:
 | 13–14 | Frame duration (16-bit), only for frames inside a clip | — | — |
 
 The seconds per slide must be 5, 10, 20, 30, 60, 300, 1200, or 3600, the
-same set as c0008. An image header claims a slot right away (status 6
-if none is free).
+same set as c0008. An image header picks a free slot and erases it if
+needed (status 6 if none is free, status 1 if a slot already has the ID).
 
 After the header, the host sends the data in command 5 packets, up to 52
 bytes each. The button answers status 5 until it has the declared size,
@@ -665,8 +671,40 @@ its own image header (type `01` with a frame duration) and data, and the
 button returns status 5 after each frame until the last.
 
 52-byte packets make a 30 KB image about 600 packets, each answered
-before the next. Guess: slower than BLE, but it doesn't need Bluetooth
-at all.
+before the next. The speed isn't measured yet.
+
+**Polling with command 0.** The parser answers command 0 itself and never
+queues it, so it's a safe way to collect a result. While a command runs, it
+gets status 7; when the result is ready, it gets the result; otherwise, it
+gets status 0 with command code 0.
+
+**What can go wrong (from the firmware, 2026-12-06):**
+
+- **Interrupted upload:** the slot's header is written last, after the
+  image data, so an unfinished upload leaves its slot free. The transfer
+  state stays in RAM, so the next header gets status 2, which resets it,
+  and the one after that works.
+- **Progress screen:** the button switches to its progress screen before it
+  checks the header's ID and slot. Guess: after a refused or interrupted
+  upload, the screen stays until the next finished upload or a restart. So
+  check the ID and free slots first.
+- **Size:** the firmware doesn't check the declared size. The receive
+  buffer (0xc01d4c00) has 480,000 bytes before the decoded image's buffer.
+- **Bluetooth:** BLE uploads use the same two buffers. Never run both at
+  once.
+- **Physical buttons:** they're blocked during a BLE upload, but not during
+  a USB upload. Don't press them.
+- **Checks:** unlike BLE, there's no checksum of the whole file, only one
+  per packet.
+
+After the data arrives, the code is shared with BLE uploads: the same JPEG
+decoder, slot writer, and image list. The slot stores the decoded picture
+(400 × 400 × 3 = 480,000 bytes), not the JPEG. Adding an image also makes
+it the active content. Guess: it shows without an Activate command.
+
+**Uploader:** `tools/beam_usb_upload.py` uploads one still image. It only
+prints its plan unless given `--send`. Tested against a simulated button,
+not the real one.
 
 **Firmware files are still online.** The Internet Archive saved a listing of
 `firmware.beamauthentic.com` from August 17, 2019. It lists firmware files

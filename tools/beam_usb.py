@@ -101,13 +101,17 @@ class Button:
             f.write(line + "\n")
 
     def exchange(self, code):
+        """Send a read-only command and return its reply."""
+        return self.transact(build_packet(code))
+
+    def transact(self, packet, timeout=3):
         """Send one packet and return its reply as (code, status, data)."""
-        packet = build_packet(code)
+        code = packet[1]
         self.port.reset_input_buffer()
         self.port.write(packet)
         self.log(">>", packet)
         reply = b""
-        end = time.monotonic() + 3
+        end = time.monotonic() + timeout
         while time.monotonic() < end:
             reply += self.port.read(self.port.in_waiting or 1)
             if len(reply) >= 4 and len(reply) >= reply[3] + 4:
