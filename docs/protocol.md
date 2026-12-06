@@ -183,8 +183,8 @@ before the Mac app is designed. These come before the numbered list below.
     firmware; see [Desktop app USB packets](#desktop-app-usb-packets).
     The read-only commands work (confirmed 2026-12-06), except 4, which
     needs a stored slideshow. A single-image upload with Transfer (30)
-    works (confirmed 2026-12-06). Still to do: record what the display
-    showed, show the earlier content again, and delete the test image
+    works, and the image shows by itself (confirmed 2026-12-06). Still to
+    do: show the earlier content (`0x269ab`) again, and delete the test image
     `0x7e570040` with b0004. Then, with the owner's approval, test a GIF
     clip and a slideshow over USB. **Never send 7, 13, 17, or 31.**
 
@@ -699,7 +699,8 @@ gets status 0 with command code 0.
 After the data arrives, the code is shared with BLE uploads: the same JPEG
 decoder, slot writer, and image list. The slot stores the decoded picture
 (400 × 400 × 3 = 480,000 bytes), not the JPEG. Adding an image also makes
-it the active content. Guess: it shows without an Activate command.
+it the active content, so it shows without an Activate command. Confirmed
+2026-12-06.
 
 **Uploader:** `tools/beam_usb_upload.py` uploads one still image. It only
 prints its plan unless given `--send`.
@@ -716,8 +717,9 @@ prints its plan unless given `--send`.
 
 Every reply matched the decoded flow. Afterward the button listed 50 images
 and frames instead of 49, all earlier IDs were still listed, free slots went
-from 63 to 62, and the settings were unchanged. What the display showed
-isn't recorded yet. The data takes almost no time, so a larger JPEG should
+from 63 to 62, and the settings were unchanged. The display showed the new
+image, upright, without an Activate command, so USB images need the same
+180-degree rotation as BLE images. The data takes almost no time, so a larger JPEG should
 take about the same 5 s. Guess.
 
 **Firmware files are still online.** The Internet Archive saved a listing of
