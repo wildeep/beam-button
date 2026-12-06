@@ -45,6 +45,8 @@ Never do these without the user's explicit approval in the current session:
   the app erases the button by writing `de` there.
 - Any write to `a0009` (`bd` resets pairing), or to `b0004`, `c0004`, or
   `d0004` (each deletes content).
+- Any write to `a000d`: `be` shuts the radio down, and the way back is
+  unknown.
 - Any Bluetooth write before reading and recording the current value, so it
   can be restored.
 - Holding both buttons while the button starts up on USB power: the

@@ -56,6 +56,9 @@ What a Mac app can do with the button, as of 2026-12-05:
 - **2026-12-06:** Tested the settings over BLE: brightness, dim level and
   the double press of power, auto dim, and auto adjust from the light
   sensor all work. Found each setting's accepted values in the firmware.
+  From the firmware: found why c0008 ignored the intervals tried, decoded
+  the unused characteristics (a000d, b0005, b0006, c0005, d0006, d0007),
+  and found that no feature uses the accelerometer.
 
 ## Open questions and planned tests
 
@@ -89,16 +92,20 @@ before the Mac app is designed. These come before the numbered list below.
   whether idle seconds (a0005) does anything.
 - **F. Battery and charging.** Battery life, what shows while charging,
   and whether the battery level (2a19) is accurate.
-- **G. The accelerometer.** The firmware only identifies and turns it on
-  (`accelerometerWhoAmI`, `accelerometerEnable`). Guess: no feature uses
-  it.
+- **G. The accelerometer.** Answered 2026-12-06 from the firmware: no
+  feature uses it. It's turned on at startup and read only by factory
+  menu option 2. See [Accelerometer](#accelerometer).
 - **H. The USB command set.** Answered 2026-12-05 from the app and the
   firmware: the app's packet format is decoded, but firmware 1.5.88
   probably doesn't handle it, so there's no USB route for uploads,
   cleanup, or copying images off. See
   [Desktop app USB packets](#desktop-app-usb-packets).
-- **I. Unused characteristics:** a000d, b0005, b0006, c0005, d0006, and
-  d0007. Find their handlers in the firmware.
+- **I. Unused characteristics.** Answered 2026-12-06 from the firmware;
+  see [Unused characteristics](#unused-characteristics). b0006 looks up
+  a content ID in flash, c0005 counts a slideshow's slides, and d0006 and
+  d0007 list a GIF clip's frames. b0005 does nothing. **a000d with `be`
+  shuts the radio down**; don't write it. The read-only ones still need a
+  test on hardware.
 
 ### Connection and advertising
 
@@ -108,14 +115,11 @@ before the Mac app is designed. These come before the numbered list below.
 
 ### Content management
 
-3. **Why c0008 ignores writes.** Writes of 3 and 15 (2 bytes) succeed but
-   c0008 still reads 10, and slides still change every 10.7 s. A 4-byte
-   write fails with `Invalid Attribute Value Length`. Selecting the
-   slideshow again with c0003 first made no difference. The STM32 handler
-   (`ENTITY_MGMT_SET_EXPRESSION_INTERVAL`) stores the value without a
-   minimum, so guess: the nRF52 side never forwards c0008 writes, or
-   fills in a fixed 10. Next step: find the STM32 code that receives the
-   c0008 write from the radio.
+3. **Confirm the slide intervals c0008 accepts.** Explained from the
+   firmware 2026-12-06: the c0008 write handler accepts only 5, 10, 20,
+   30, 60, 300, 1200, or 3600 seconds and ignores anything else, so the
+   3 and 15 tried on 2026-12-05 were both rejected. Test 5 or 20 on a
+   slideshow made of stored content.
 4. **What a0008 (`ACTIVE_ID`) holds.** Answered for slideshows on
    2026-12-05: it notifies the ID of each new slide. It read
    `00 00 00 00 19 00 00 00` while single images and GIF clips were shown.
@@ -484,6 +488,62 @@ analysis.
 Everything in this section comes from reading the disassembly. None of it is
 tested on hardware unless it says so.
 
+### Bluetooth stack
+
+The STM32 runs the Bluetooth host itself: the firmware contains Nordic's
+serialization code (`sd_ble_gatts_characteristic_add`,
+`gap_whitelist_set_rsp_dec`, and others), so the nRF52832 is only a radio
+running Nordic's connectivity firmware. Every GATT service,
+characteristic, and handler is defined in the STM32 firmware.
+
+Most characteristics use read and write authorization: the stack passes
+each read or write to a firmware callback, which answers it. When a write
+value is rejected, the callback still reports success over BLE, so the
+write looks accepted. Read the value back to check it.
+
+Each handler turns a BLE request into an entity-manager command. Entity
+types: 4 is a slideshow, 8 is an image, 0x10 is a GIF clip. Commands seen
+so far:
+
+| Command | Meaning |
+| --- | --- |
+| 7 | Count: images, or frames in the working slideshow or GIF clip |
+| 12 | Set the index used by command 13 |
+| 13 | Get the content ID at that index |
+| 15 | Look up a content ID in flash and return its slot's type |
+| 0x11 | Choose the working GIF clip |
+| 0x12, 0x13 | Get and set the slideshow interval |
+
+### Unused characteristics
+
+From the firmware, 2026-12-06. The app uses none of these.
+
+- **a000d (write):** only the single byte `be` does anything. It ends any
+  connection, stops advertising, and shuts the radio down. The firmware
+  then loops, counting down and checking a GPIO pin once a second, before
+  restarting. Guess: a shipping or radio-off mode. **Don't write it.**
+- **b0005 (write):** no handler is registered, so writes do nothing.
+- **b0006 (read, write):** write a content ID (8 bytes) and the firmware
+  searches flash slots 16 to 127 for a slot header with that ID (command
+  15). Reading b0006 then returns the slot's type in the first byte, or
+  `ff` if no slot has the ID. It reads slot headers directly, so guess:
+  it also finds orphaned slots.
+- **c0005 (read):** the number of slides in the working slideshow
+  (command 7, type 4).
+- **d0006 (write) and d0007 (read):** d0006 sets a frame index (command
+  12, type 0x10) within the GIF clip chosen with d0002. d0007 then reads
+  that frame's content ID (command 13). This lists a clip's frames.
+  d0007 ignores writes.
+
+### Accelerometer
+
+From the firmware, 2026-12-06. The accelerometer is on I2C address 0x18
+and answers `0x33` to its WHO_AM_I register (0x0F), so guess: an ST LIS3DH
+or LIS2DH. At startup the firmware writes `0x4F` to CTRL_REG1 (0x20): 50
+Hz, low-power mode, X, Y, and Z on. Only factory menu option 2 reads it
+(WHO_AM_I and one 8-bit sample per axis). No interrupt is set up, and no
+other code reads it, so no feature uses motion.
+
 ### Pins
 
 | Pin | Use | Evidence |
@@ -811,6 +871,7 @@ user's explicit approval:
 | --- | --- | --- |
 | a0002 (`BRIGHTNESS`) | `de` | **Erases the button** (`eraseDevice`). A brightness write of 222 is the erase command, so check every brightness value before writing it |
 | a0009 (`BOND_RESET`) | `bd` | Resets Bluetooth pairing |
+| a000d | `be` | Not used by the app. From the firmware: disconnects, stops advertising, and shuts the radio down, then waits on a pin and a countdown before restarting. How to recover is unknown |
 | b0004 (`REMOVE_BEAM`) | Content ID | Deletes an image |
 | c0004 (`SLIDE_REMOVE`) | Content ID | Deletes a slideshow |
 | d0004 (`DELETE_GIF`) | Content ID | Deletes a GIF clip |
@@ -833,7 +894,7 @@ App name: `BEAM_SETTINGS`.
 | a000a | read, write | `39` (57) | `BUTTON_DIM_LEVEL` | Brightness for auto dim and the double press of power, 0–100 (confirmed). Larger values are rejected |
 | a000b | read, write | `00 00` | `AUTO_DIM` | Seconds: only 0 (off), 300, 1200, 3600, or 7200. Other values are acknowledged but not stored (confirmed). See [Auto dim and auto off](#auto-dim-and-auto-off) |
 | a000c | read, write | `00 00` | `AUTO_OFF` | Seconds: the same five values as a000b (from the firmware). Ignored while on USB power |
-| a000d | write, write without response | | None | The app doesn't use it. Not the image channel |
+| a000d | write, write without response | | None | The app doesn't use it. **`be` disconnects and shuts the radio down** (from the firmware); other values are ignored. See [Unused characteristics](#unused-characteristics) |
 | a000e | write | | `PANIC_ENABLE` | SOS feature |
 
 ### Service B: `5e820000-db47-421a-99df-ce241f539bb9` (images)
@@ -846,8 +907,8 @@ App name: `STATIC_SERVICE`.
 | b0002 | write | | `BEAM_INDEX` | Write a position (1 byte) in the frame list to choose what `b0003` reports. Sets an index in RAM only (firmware command 12), and the firmware rejects 112 or more. Confirmed 2026-12-05. See [Listing content](#listing-content) |
 | b0003 | read | `ff` × 8 | `BEAM_ID_AT_INDEX` | Content ID of the image at the chosen index (firmware command 13) |
 | b0004 | write | | `REMOVE_BEAM` | **Deletes an image** (firmware command 1, which logs `Deleting image...`) |
-| b0005 | write | | None | Not used by the app |
-| b0006 | read, write | `00` × 8 | None | Not used by the app |
+| b0005 | write | | None | Not used by the app. The firmware registers no handler, so writes do nothing |
+| b0006 | read, write | `00` × 8 | None | Not used by the app. Write a content ID (8 bytes), then read: the first byte is the type of the flash slot holding that ID, or `ff` if none (from the firmware) |
 
 ### Service C: `38bb0000-064f-4251-9929-f00f49b22d1b` (slideshows)
 
@@ -859,10 +920,10 @@ App name: `SLIDE_SHOW_SERVICE`.
 | c0002 | write | | `SLIDE_SHOW_INSTANCES_IDLE` | |
 | c0003 | read, write | `ff` × 8 | `SLIDE_SHOW_UNIQUE_ID` | |
 | c0004 | write | | `SLIDE_REMOVE` | **Deletes a slideshow** |
-| c0005 | read | `00` | None | Not used by the app |
+| c0005 | read | `00` | None | Not used by the app. Number of slides in the slideshow chosen with c0002 or c0003 (from the firmware) |
 | c0006 | write | | `SLIDE_SHOW_IMAGE_INDEX` | |
 | c0007 | read, write | `ff` × 8 | `SLIDE_SHOW_IMAGE_ID` | Content ID of the slide chosen with c0006. Works (confirmed 2026-12-05) |
-| c0008 | read, write | `0a 00` (10) | `SLIDE_SHOW_EXPRESION_INTERVAL` | Seconds per slide. Accepts only 2 bytes. Writes of 3 and 15 succeed but change nothing: it still reads 10 and slides still change every 10.7 s (confirmed 2026-12-05) |
+| c0008 | read, write | `0a 00` (10) | `SLIDE_SHOW_EXPRESION_INTERVAL` | Seconds per slide, 2 bytes. Only 5, 10, 20, 30, 60, 300, 1200, or 3600 are accepted (from the firmware); 3 and 15 were acknowledged but ignored (confirmed 2026-12-05) |
 | c0009 | read, write | Reading disconnects | `SLIDE_SHOW_CHARGING_BEAM` | Content ID shown while charging. **Don't read** |
 
 ### Service D: `99ce0000-4d11-4477-b0fc-cf126889724c` (GIF clips)
@@ -876,8 +937,8 @@ App name: `GIF_SERVICE`.
 | d0003 | read, write | `1a 6d 02 00 00 00 00 00` | `GIF_ID` | Content ID. Written before a GIF upload. Read back as clip 6's ID |
 | d0004 | write | | `DELETE_GIF` | **Deletes a GIF clip** |
 | d0005 | read, write | `0d` (13) | `FRAME_COUNT` | Written before a GIF upload. Reads the frame count of the clip chosen with d0002 (confirmed 2026-12-05) |
-| d0006 | write | | None | Not used by the app |
-| d0007 | read, write | `ff` × 8 | None | Not used by the app |
+| d0006 | write | | None | Not used by the app. Frame index (1 byte) within the clip chosen with d0002 (from the firmware) |
+| d0007 | read, write | `ff` × 8 | None | Not used by the app. Reads the content ID of the frame chosen with d0006. Writes do nothing (from the firmware) |
 
 ### Service E: `5cee0000-f17a-43c4-b4c6-1771fca1bc8f` (data transfer)
 
@@ -1043,7 +1104,8 @@ as before. Confirmed:
   yet prove that c0002 selects the entry.
 - **The interval can't be changed.** Creating the slideshow with 3 s, or
   writing 3 or 15 to c0008 afterward, left c0008 at 10 and the timing at
-  10.7 s. See open question 3. From the firmware, the slide timer is
+  10.7 s. Explained later from the firmware: c0008 accepts only 5, 10,
+  20, 30, 60, 300, 1200, or 3600 s (see open question 3). The slide timer is
   `now + interval × 1000` ms with no minimum, and one function treats an
   interval of 5 specially.
 - **Deleting works.** c0004 with the slideshow's ID set c0001 to `00` and
