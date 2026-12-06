@@ -187,9 +187,9 @@ before the Mac app is designed. These come before the numbered list below.
     needs a stored slideshow. A single-image upload with Transfer (30)
     works, and the image shows by itself (confirmed 2026-12-06). The test
     image is deleted. A GIF clip upload and Activate (8) also work,
-    and the clip plays correctly (confirmed 2026-12-06). Still to do: show
-    `0x269ab` again, and delete clip `0x7e570041` with d0004. Still to
-    test after that: a slideshow over USB, and the time for a larger JPEG.
+    and the clip plays correctly (confirmed 2026-12-06). The test clip is
+    deleted. Still to
+    test: a slideshow over USB, and the time for a larger JPEG.
     **Never send 7, 13, 17, or 31.**
 
 ### Lower priority
@@ -739,7 +739,9 @@ Afterward the button listed 52 images and frames and 60 free slots, with
 all earlier IDs and the settings unchanged. The clip took entry 1, the
 lowest empty one, and the clip count went from 4 to 5. The display played
 all three frames in order, upright, for about one second each, which
-confirms the 10 ms duration unit.
+confirms the 10 ms duration unit. Afterward, writing `0x269ab` to a0001 and
+the test clip's ID to d0004 over BLE removed the clip: the image list, the
+clip count (4), and the free slots (63) matched those from before.
 
 **First USB upload (confirmed 2026-12-06).** Uploaded
 `samples/usb_test.png` (11,480 JPEG bytes) with ID `0x7e570040`:
