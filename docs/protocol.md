@@ -186,9 +186,9 @@ before the Mac app is designed. These come before the numbered list below.
     The read-only commands work (confirmed 2026-12-06), except 4, which
     needs a stored slideshow. A single-image upload with Transfer (30)
     works, and the image shows by itself (confirmed 2026-12-06). The test
-    image is deleted. A GIF clip upload and Activate (8) also succeed
-    (confirmed 2026-12-06). Still to do: record what the display showed,
-    show `0x269ab` again, and delete clip `0x7e570041` with d0004. Still to
+    image is deleted. A GIF clip upload and Activate (8) also work,
+    and the clip plays correctly (confirmed 2026-12-06). Still to do: show
+    `0x269ab` again, and delete clip `0x7e570041` with d0004. Still to
     test after that: a slideshow over USB, and the time for a larger JPEG.
     **Never send 7, 13, 17, or 31.**
 
@@ -737,8 +737,9 @@ tested only against a simulated button.
 s to store it. BLE takes about 7 s per frame. Activate returned status 0.
 Afterward the button listed 52 images and frames and 60 free slots, with
 all earlier IDs and the settings unchanged. The clip took entry 1, the
-lowest empty one, and the clip count went from 4 to 5. What the display
-showed isn't recorded yet.
+lowest empty one, and the clip count went from 4 to 5. The display played
+all three frames in order, upright, for about one second each, which
+confirms the 10 ms duration unit.
 
 **First USB upload (confirmed 2026-12-06).** Uploaded
 `samples/usb_test.png` (11,480 JPEG bytes) with ID `0x7e570040`:
