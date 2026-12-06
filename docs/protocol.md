@@ -18,7 +18,7 @@ What a Mac app can do with the button, as of 2026-12-05:
 | Show content by ID (a0001) | Confirmed | Switches to any stored image or GIF clip. See [Showing content](#showing-content) |
 | Delete a GIF (d0004) | Confirmed | [Deleting content](#deleting-content) |
 | Delete a single image (b0004) | Confirmed | Frees the image's slot. See [Deleting content](#deleting-content) |
-| Create and delete a slideshow (c service) | Confirmed, with a limit | The interval stays at 10 s whatever is written to c0008. `tools/beam_slideshow.py`. See [Slideshow sequence](#slideshow-sequence) |
+| Create and delete a slideshow (c service) | Confirmed | Intervals of 5, 10, 20, 30, 60, 300, 1200, or 3600 s. GIF clips work as slides. `tools/beam_slideshow.py`. See [Slideshow sequence](#slideshow-sequence) |
 | List content over BLE (b0001–b0003, d0001–d0005) | Confirmed | `tools/beam_list.py`. See [Listing content](#listing-content) |
 | Change settings (brightness, auto adjust, auto dim, dim level) | Confirmed | Each takes effect at once. Auto off needs battery power to test. See [Settings tests](#settings-tests) |
 | Work on battery power | Untested | All tests so far ran on USB power |
@@ -58,7 +58,10 @@ What a Mac app can do with the button, as of 2026-12-05:
   sensor all work. Found each setting's accepted values in the firmware.
   From the firmware: found why c0008 ignored the intervals tried, decoded
   the unused characteristics (a000d, b0005, b0006, c0005, d0006, d0007),
-  and found that no feature uses the accelerometer.
+  and found that no feature uses the accelerometer. Then confirmed on
+  hardware: b0006 lookups, listing a clip's frames with d0006/d0007, slide
+  intervals of 20 s and 5 s (changed while the slideshow ran), GIF clips
+  as slides, and accelerometer readings in four positions.
 
 ## Open questions and planned tests
 
@@ -92,7 +95,7 @@ before the Mac app is designed. These come before the numbered list below.
   whether idle seconds (a0005) does anything.
 - **F. Battery and charging.** Battery life, what shows while charging,
   and whether the battery level (2a19) is accurate.
-- **G. The accelerometer.** Answered 2026-12-06 from the firmware: no
+- **G. The accelerometer.** Answered 2026-12-06: it works, but no
   feature uses it. It's turned on at startup and read only by factory
   menu option 2. See [Accelerometer](#accelerometer).
 - **H. The USB command set.** Answered 2026-12-05 from the app and the
@@ -104,8 +107,8 @@ before the Mac app is designed. These come before the numbered list below.
   see [Unused characteristics](#unused-characteristics). b0006 looks up
   a content ID in flash, c0005 counts a slideshow's slides, and d0006 and
   d0007 list a GIF clip's frames. b0005 does nothing. **a000d with `be`
-  shuts the radio down**; don't write it. The read-only ones still need a
-  test on hardware.
+  shuts the radio down**; don't write it. b0006 and d0006/d0007 confirmed
+  on hardware; c0005 not yet read.
 
 ### Connection and advertising
 
@@ -115,11 +118,14 @@ before the Mac app is designed. These come before the numbered list below.
 
 ### Content management
 
-3. **Confirm the slide intervals c0008 accepts.** Explained from the
-   firmware 2026-12-06: the c0008 write handler accepts only 5, 10, 20,
-   30, 60, 300, 1200, or 3600 seconds and ignores anything else, so the
-   3 and 15 tried on 2026-12-05 were both rejected. Test 5 or 20 on a
-   slideshow made of stored content.
+3. **Why a GIF slideshow stalls while a0008 notifications are on.** On
+   2026-12-06, a slideshow of three GIF clips didn't advance during two
+   `watch a0008` sessions (about a minute each), and a0008 sent nothing.
+   Each time, slides resumed within about 10 s after the watch ended,
+   and they advanced normally while a0001 was polled once a second.
+   With still images (2026-12-05), a0008 notified every change. Guess:
+   the GIF slide handler waits on something the notification path holds.
+   Test: a GIF slideshow with no connection at all, timed by eye.
 4. **What a0008 (`ACTIVE_ID`) holds.** Answered for slideshows on
    2026-12-05: it notifies the ID of each new slide. It read
    `00 00 00 00 19 00 00 00` while single images and GIF clips were shown.
@@ -264,6 +270,7 @@ unrecognized line might print the menu.
 
 | Option | Output | Status |
 | --- | --- | --- |
+| 2. Test Accelerometer | Prints `chipId = 0x33, x = …, y = …, z = …` about three times a second until a line ending arrives, then shows the menu again. See [Accelerometer](#accelerometer) | Confirmed 2026-12-06 |
 | 3. Test Ambient Light Sensor | Prints `Light sensor voltage = …` every 250 ms until a line ending arrives, then shows the menu again. Read about 0.02 V throughout, even under a flashlight, while auto adjust responded. Guess: it prints a stored value that isn't the one auto adjust reads | Confirmed 2026-12-06 |
 | 6. Show Software Version | `board ID = FF2`, `Firmware version 1.5.88 -- Built on Apr 25 2019 -- at 07:54:52` | Confirmed 2026-12-03 |
 | 5. Display Static Images | Echo `5`, then nothing else for about 26 seconds, then the menu again. Sends no image data over USB. The display cycles through built-in images: battery charge status, single image and slideshow icons, red, green, and blue test screens, black, and the BEAM logo | Confirmed 2026-12-03 |
@@ -527,13 +534,19 @@ From the firmware, 2026-12-06. The app uses none of these.
   searches flash slots 16 to 127 for a slot header with that ID (command
   15). Reading b0006 then returns the slot's type in the first byte, or
   `ff` if no slot has the ID. It reads slot headers directly, so guess:
-  it also finds orphaned slots.
+  it also finds orphaned slots. Confirmed 2026-12-06 with
+  `tools/beam_probe.py lookup`: an image ID gave `08`, two GIF clip IDs
+  gave `18` (0x10 for a GIF frame plus 0x08), and an unknown ID gave
+  `ff`. The other seven bytes read `00`.
 - **c0005 (read):** the number of slides in the working slideshow
   (command 7, type 4).
 - **d0006 (write) and d0007 (read):** d0006 sets a frame index (command
   12, type 0x10) within the GIF clip chosen with d0002. d0007 then reads
   that frame's content ID (command 13). This lists a clip's frames.
-  d0007 ignores writes.
+  d0007 ignores writes. Confirmed 2026-12-06 with
+  `tools/beam_probe.py frames`: clip 5 listed 8 frames and clip 0 listed
+  3, matching d0005. Every frame reads back the clip's own ID, so this
+  gives frame counts but no per-frame IDs.
 
 ### Accelerometer
 
@@ -543,6 +556,17 @@ or LIS2DH. At startup the firmware writes `0x4F` to CTRL_REG1 (0x20): 50
 Hz, low-power mode, X, Y, and Z on. Only factory menu option 2 reads it
 (WHO_AM_I and one 8-bit sample per axis). No interrupt is set up, and no
 other code reads it, so no feature uses motion.
+
+Confirmed 2026-12-06 with option 2 over USB. It prints `chipId = 0x33, x
+= …, y = …, z = …` about three times a second until a line ending
+arrives. About 64 counts equal 1 g (the ±2 g range). Typical readings:
+
+| Position | x | y | z |
+| --- | --- | --- | --- |
+| Flat, display up | 0 | −5 | −65 |
+| Standing upright | +60 | −5 | −12 |
+| On its side | +10 | −62 | +3 |
+| Display down | +15 | −10 | +59 |
 
 ### Pins
 
@@ -908,7 +932,7 @@ App name: `STATIC_SERVICE`.
 | b0003 | read | `ff` × 8 | `BEAM_ID_AT_INDEX` | Content ID of the image at the chosen index (firmware command 13) |
 | b0004 | write | | `REMOVE_BEAM` | **Deletes an image** (firmware command 1, which logs `Deleting image...`) |
 | b0005 | write | | None | Not used by the app. The firmware registers no handler, so writes do nothing |
-| b0006 | read, write | `00` × 8 | None | Not used by the app. Write a content ID (8 bytes), then read: the first byte is the type of the flash slot holding that ID, or `ff` if none (from the firmware) |
+| b0006 | read, write | `00` × 8 | None | Not used by the app. Write a content ID (8 bytes), then read: the first byte is the slot type, `08` for an image, `18` for a GIF clip, or `ff` if no slot has the ID (confirmed 2026-12-06) |
 
 ### Service C: `38bb0000-064f-4251-9929-f00f49b22d1b` (slideshows)
 
@@ -923,7 +947,7 @@ App name: `SLIDE_SHOW_SERVICE`.
 | c0005 | read | `00` | None | Not used by the app. Number of slides in the slideshow chosen with c0002 or c0003 (from the firmware) |
 | c0006 | write | | `SLIDE_SHOW_IMAGE_INDEX` | |
 | c0007 | read, write | `ff` × 8 | `SLIDE_SHOW_IMAGE_ID` | Content ID of the slide chosen with c0006. Works (confirmed 2026-12-05) |
-| c0008 | read, write | `0a 00` (10) | `SLIDE_SHOW_EXPRESION_INTERVAL` | Seconds per slide, 2 bytes. Only 5, 10, 20, 30, 60, 300, 1200, or 3600 are accepted (from the firmware); 3 and 15 were acknowledged but ignored (confirmed 2026-12-05) |
+| c0008 | read, write | `0a 00` (10) | `SLIDE_SHOW_EXPRESION_INTERVAL` | Seconds per slide, 2 bytes. Only 5, 10, 20, 30, 60, 300, 1200, or 3600 are accepted (from the firmware); 3 and 15 were ignored. 20 and 5 work, and a write takes effect on the running slideshow (confirmed 2026-12-06) |
 | c0009 | read, write | Reading disconnects | `SLIDE_SHOW_CHARGING_BEAM` | Content ID shown while charging. **Don't read** |
 
 ### Service D: `99ce0000-4d11-4477-b0fc-cf126889724c` (GIF clips)
@@ -937,8 +961,8 @@ App name: `GIF_SERVICE`.
 | d0003 | read, write | `1a 6d 02 00 00 00 00 00` | `GIF_ID` | Content ID. Written before a GIF upload. Read back as clip 6's ID |
 | d0004 | write | | `DELETE_GIF` | **Deletes a GIF clip** |
 | d0005 | read, write | `0d` (13) | `FRAME_COUNT` | Written before a GIF upload. Reads the frame count of the clip chosen with d0002 (confirmed 2026-12-05) |
-| d0006 | write | | None | Not used by the app. Frame index (1 byte) within the clip chosen with d0002 (from the firmware) |
-| d0007 | read, write | `ff` × 8 | None | Not used by the app. Reads the content ID of the frame chosen with d0006. Writes do nothing (from the firmware) |
+| d0006 | write | | None | Not used by the app. Frame index (1 byte) within the clip chosen with d0002 (confirmed 2026-12-06) |
+| d0007 | read, write | `ff` × 8 | None | Not used by the app. Reads the content ID of the frame chosen with d0006: every frame carries the clip's ID, and indexes past the end read `ff` × 8 (confirmed 2026-12-06). Writes do nothing (from the firmware) |
 
 ### Service E: `5cee0000-f17a-43c4-b4c6-1771fca1bc8f` (data transfer)
 
@@ -1114,8 +1138,17 @@ as before. Confirmed:
 - **The global `secondsTIlNextExpression`** (factory menu option 16) read
   `0x1e` (30) throughout, so it isn't the slideshow interval either.
 
-Not tested: the charging screen (c0009), GIF clips as slides, and a
-3-second function hold with a slideshow stored.
+Not tested: the charging screen (c0009) and a 3-second function hold
+with a slideshow stored.
+
+**Second test, 2026-12-06:** slideshow `0x7e570031` of three stored GIF
+clips (0x269a9, 0x269ab, 0x269ac), created with a 20 s interval. c0008
+read back 20, and slides changed 20 s apart. Writing 5 to c0008 while it
+ran gave changes every 5 s (polled once a second). GIF clips work as
+slides, and a0001 reports the clip on screen. a0008 sent no
+notifications, and the slideshow stalled while they were on; see open
+question 3. Deleting it with c0004 left all clips stored (49 frames, d0001
+`04`), and c0008 still read 5 afterward.
 
 ### First upload
 
