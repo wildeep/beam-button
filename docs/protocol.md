@@ -20,13 +20,13 @@ What a Mac app can do with the button, as of 2026-12-06:
 | Delete a single image (b0004) | Confirmed | Frees the image's slot. See [Deleting content](#deleting-content) |
 | Create and delete a slideshow (c service) | Confirmed | Intervals of 5, 10, 20, 30, 60, 300, 1200, or 3600 s. GIF clips work as slides. `tools/beam_slideshow.py`. See [Slideshow sequence](#slideshow-sequence) |
 | List content over BLE (b0001–b0003, d0001–d0005) | Confirmed | `tools/beam_list.py`. See [Listing content](#listing-content) |
-| Change settings (brightness, auto adjust, auto dim, dim level) | Confirmed | Each takes effect at once. Auto off needs battery power to test. See [Settings tests](#settings-tests) |
+| Change settings (brightness, auto adjust, auto dim, dim level) | Confirmed | Each takes effect at once. Auto off works too, on battery only. See [Settings tests](#settings-tests) |
 | Work on battery power | Confirmed | Connects, reads, and uploads an image on battery. See [Battery tests](#battery-tests) |
 | Reclaim the 35 orphaned slots | No method yet | [Orphaned slots](#orphaned-slots) |
 | Read settings, counts, and content IDs over USB | Confirmed | `tools/beam_usb.py`. The GIF list can be incomplete. See [Desktop app USB packets](#desktop-app-usb-packets) |
 | Upload over USB (command 30) | Confirmed for images, GIF clips, and slideshows | About 5 s per image or frame, no Bluetooth needed. `tools/beam_usb_upload.py`. See [USB transfer](#usb-transfer) |
 | Copy images off the button | No method known | Neither BLE nor the USB packets have a read channel for image data |
-| Mac app | Not started | |
+| Mac app | Designed, no code yet | See [Mac app design](app-design.md) |
 
 ## Progress
 

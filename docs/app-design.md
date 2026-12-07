@@ -1,0 +1,146 @@
+# Mac app design
+
+A native macOS app that manages what's on a BEAM Smart Button. It follows
+the macOS Human Interface Guidelines (HIG) strictly: where a custom design
+and a system component could both do the job, use the system component.
+HIG pages were read on 2026-12-06.
+
+Working name: **Lapel**. The name avoids the BEAM trademark and fits the
+HIG's limit of 16 characters for an app name.
+
+Status: design only. No code exists yet.
+
+## First version
+
+- Connect to the button over Bluetooth.
+- See everything stored on the button: images, GIFs, and slideshows.
+- Add images and GIFs, with a round preview to position them.
+- Choose what the button shows.
+- Delete content.
+- Change brightness, dimming, and auto off. See the battery level.
+
+Later: USB uploads (faster), creating slideshows, and SOS. Not planned:
+firmware updates, erasing the button, or any factory menu option.
+
+## Main window
+
+One resizable window: a grid of round thumbnails, with an inspector on the
+trailing side. There's no sidebar, because a button holds few items and
+there's only one place to go.
+
+| Area | Design | HIG reason |
+| --- | --- | --- |
+| Title | "Library", with the connection state as the subtitle | Windows: don't use the app name as a title; keep it under 15 characters |
+| Grid | Standard grid, with a label under each item. The item on display has a badge and the text "Showing" | Collections: use the standard grid. Accessibility: don't rely on color alone |
+| Toolbar | Add, Show on Button, and the inspector toggle. Standard symbols, no custom backgrounds | Toolbars: few items, at most three groups, inspector button on the trailing edge |
+| Inspector, with a selection | Larger preview, name, type, frame count, and Delete | Keeps details next to the content, without a modal window |
+| Inspector, no selection | The button's battery, free space, and settings | Settings: keep task options out of the app's settings window |
+| No connection | A placeholder that explains what to do: press either button on the BEAM, and then click Connect | Alerts: don't use an alert only to give information, or at launch |
+
+Light and dark appearance, the accent color, Increase Contrast, and Reduce
+Motion come from system components and colors. With Reduce Motion on, GIF
+previews don't play by themselves.
+
+## Menus
+
+Every toolbar command is also in the menu bar. Unavailable commands are
+dimmed, not hidden.
+
+| Menu | Commands |
+| --- | --- |
+| Lapel | Standard items. Settings… appears only when there are app-level settings |
+| File | Add to Button… (Command-O), Close |
+| Edit | Standard items. Paste adds an image. Delete removes the selected item |
+| View | Show or Hide Inspector, Show or Hide Toolbar, Customize Toolbar…, Enter Full Screen |
+| Button | Show on Button (Command-Return), Refresh (Command-R), Connect or Disconnect |
+| Window, Help | Standard items |
+
+Context menus on items repeat Show on Button and Delete, without shortcuts.
+
+## Adding content
+
+1. Choose a file, drag files from Finder or Photos, or paste.
+2. A sheet shows the picture in the button's round shape. Drag to move it
+   and use a slider to zoom. The keyboard can do both.
+3. Click **Add**. A placeholder appears in the grid with a progress bar and
+   a Cancel button.
+
+A GIF can have at most 24 frames on the button. For a longer one, the sheet
+says so and offers to use 24 evenly spaced frames. The total duration stays
+the same.
+
+Canceling a GIF can leave part of the clip on the button. The app deletes
+only that partial clip, by the ID it created.
+
+## Deleting
+
+Deleting can't be undone on the button, so an alert asks first: "Delete
+“NAME” from the button?" with **Delete** and **Cancel**. An item used in a
+slideshow can't be deleted until that slideshow is, and the app says why.
+
+## Pictures the app didn't upload
+
+Images can't be copied off the button. The app keeps a copy of each picture
+it uploads, matched by content ID. Other items show a generic symbol and
+the name "Image" or "GIF". Selecting Show on Button identifies them on the
+real display.
+
+## Bluetooth behavior
+
+- **Permission:** the app first uses Bluetooth when the user clicks
+  Connect, so macOS asks in context. Purpose text: "Lapel uses Bluetooth to
+  find your button and send pictures to it."
+- **Finding the button:** it stops advertising 6 minutes after the last
+  press or connection, so the search keeps running until canceled and shows
+  the hint to press a button.
+- **What's showing:** poll a0001 once a second while the window is visible.
+  Don't turn on a0008 notifications, because GIF slideshows stall with them
+  on (see [open question 3](protocol.md#content-management)).
+- **Settings:** read each value back after writing it, because the button
+  ignores invalid values without an error. Warn that auto dim and auto off
+  count from the last button press, so they can take effect at once.
+
+## Safety
+
+The rules in `CLAUDE.md` are built into the code, not left to the interface:
+
+- All writes go through one function with a list of allowed
+  characteristics and values. Everything else is refused and tested.
+- Brightness accepts only 0 to 100. The erase value, `de`, can't be sent.
+- a0009 and a000d are never written. c0009 is never read.
+- Deletes need an explicit ID that was listed on the button, or that the
+  app created itself.
+- Before creating a GIF, if the clip count is 0 or less, check that entry 0
+  is empty. The firmware writes there without checking.
+- One operation at a time. Uploads block deletes and settings changes.
+- The free-space figure can be too high, because orphaned slots count as
+  free. If the button reports no room, say so and change nothing else.
+
+## Structure
+
+- `app/LapelKit/`: a Swift package with the protocol, image conversion, and
+  transport. It has no interface code and has unit tests.
+- `app/Lapel/`: the SwiftUI app.
+- A simulated button, so the app can run and be tested without hardware.
+  It starts only with a launch argument.
+
+The Python tools are the reference: unit tests compare the Swift packets
+with the ones that `beam_upload.py` prints.
+
+## Building
+
+Needs Xcode 27 and macOS 26 or later. No paid developer account:
+
+- Signing uses "Sign to Run Locally" (ad hoc), so there's no notarization
+  or App Store. Each person builds their own copy.
+- App Sandbox is on, with access only to Bluetooth and to files that the
+  user chooses.
+- Guess: because ad hoc signatures change with each build, macOS might ask
+  for Bluetooth permission again after a rebuild.
+
+## Before the first run on the real button
+
+1. All unit tests pass, and the app works with the simulated button.
+2. Connect and list only: compare with `beam_list.py`.
+3. With the owner's approval each time: show an item, change the
+   brightness and restore it, then upload and delete a test image.
