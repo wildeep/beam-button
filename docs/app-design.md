@@ -8,7 +8,18 @@ HIG pages were read on 2026-12-06.
 Working name: **Lapel**. The name avoids the BEAM trademark and fits the
 HIG's limit of 16 characters for an app name.
 
-Status: design only. No code exists yet.
+Status: the first version is built in `app/`. On 2026-12-06 it was tested
+with the simulated button only. It hasn't connected to the real button; see
+[Before the first run on the real button](#before-the-first-run-on-the-real-button).
+
+| Checked with the simulated button | Not checked yet |
+| --- | --- |
+| Connect, list, show, delete, and refresh | Anything over real Bluetooth |
+| Add an image from the file picker; move it by dragging and with arrow keys | Paste, and drag and drop from Finder or Photos |
+| Reduce a 40-frame GIF to 24 frames, and cancel its upload | A GIF upload that runs to the end in the app, and GIF preview playback |
+| Change brightness and auto dim, and read auto dim back | VoiceOver, Reduce Motion, and Increase Contrast |
+| Menus, shortcuts, toolbar customization, and light and dark appearance | Full screen and right-to-left layout |
+| Close the window during an upload and cancel quitting | Choosing **Stop and Quit** |
 
 ## First version
 
@@ -52,7 +63,7 @@ dimmed, not hidden.
 | File | Add to Button… (Command-O), Close |
 | Edit | Standard items. Paste adds an image. Delete removes the selected item |
 | View | Show or Hide Inspector, Show or Hide Toolbar, Customize Toolbar…, Enter Full Screen |
-| Button | Show on Button (Command-Return), Refresh (Command-R), Connect or Disconnect |
+| Button | Show on Button (Command-Return), Refresh (Command-R), Connect or Disconnect (Command-K) |
 | Window, Help | Standard items |
 
 Context menus on items repeat Show on Button and Delete, without shortcuts.

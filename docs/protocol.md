@@ -26,7 +26,7 @@ What a Mac app can do with the button, as of 2026-12-06:
 | Read settings, counts, and content IDs over USB | Confirmed | `tools/beam_usb.py`. The GIF list can be incomplete. See [Desktop app USB packets](#desktop-app-usb-packets) |
 | Upload over USB (command 30) | Confirmed for images, GIF clips, and slideshows | About 5 s per image or frame, no Bluetooth needed. `tools/beam_usb_upload.py`. See [USB transfer](#usb-transfer) |
 | Copy images off the button | No method known | Neither BLE nor the USB packets have a read channel for image data |
-| Mac app | Designed, no code yet | See [Mac app design](app-design.md) |
+| Mac app | First version built, not yet run with the real button | Tested with a simulated button. See [`app/README.md`](../app/README.md) and [Mac app design](app-design.md) |
 
 ## Progress
 
@@ -80,6 +80,8 @@ What a Mac app can do with the button, as of 2026-12-06:
   Checked the slideshow steps in the firmware and added slideshows to the
   uploader, then created a three-slide slideshow over USB in about 0.2 s.
   It plays by itself. Uploaded an image over BLE on battery power in 8.4 s.
+  Built the first version of the Mac app, Lapel, and tested it with a
+  simulated button.
 
 ## Open questions and planned tests
 
@@ -94,8 +96,8 @@ before the Mac app is designed. These come before the numbered list below.
 - **A. Button presses reported to the Mac.** Answered 2026-12-05:
   ordinary presses aren't sent over BLE, but polling a0001 detects
   function presses. See
-  [Button presses over BLE](#button-presses-over-ble). Open follow-up:
-  whether a panic hold (with a000e on) notifies f0002.
+  [Button presses over BLE](#button-presses-over-ble). A panic hold
+  (with a000e on) does notify f0002; see [SOS mode](#sos-mode).
 - **B. SOS and display flashing (f service).** Answered 2026-12-05; see
   [SOS mode](#sos-mode). A 9-second function hold reaches the Mac, and the
   Mac can answer with two flashes. The Mac can't start the flashing on
@@ -104,13 +106,12 @@ before the Mac app is designed. These come before the numbered list below.
   see [Content limits](#content-limits).
 - **D. Slideshows and the charging screen.** Mostly answered 2026-12-05;
   see [Slideshow sequence](#slideshow-sequence). Creating, playing,
-  listing, and deleting work. Open: why c0008 ignores every write (the
-  interval stays at 10 s), what the charging screen (c0009) does, and
+  listing, and deleting work. c0008
+  accepts only certain intervals. Open: what the charging screen (c0009) does, and
   whether a 3-second function hold starts a slideshow.
 - **E. Settings and sensors.** Answered 2026-12-06; see
-  [Settings tests](#settings-tests). Brightness, dim level, auto dim, and
-  auto adjust work. Open: auto off (battery only, so part of F), and
-  whether idle seconds (a0005) does anything.
+  [Settings tests](#settings-tests). Brightness, dim level, auto dim,
+  auto adjust, and auto off (battery only) work. Open: whether idle seconds (a0005) does anything.
 - **F. Battery and charging.** Mostly answered 2026-12-06; see
   [Battery tests](#battery-tests). Open: battery life (a run of several
   hours), how accurate 2a19 is as the battery

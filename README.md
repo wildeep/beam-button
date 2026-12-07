@@ -14,16 +14,16 @@ images to the button.
 
 ## Status
 
-Early research. The button still advertises over BLE and appears in LightBlue.
-The protocol isn't known yet.
+The protocol is mostly known, and the Python tools can upload, list, show, and
+delete content. For details, see the status table in
+[`docs/protocol.md`](docs/protocol.md#status).
 
-| Stage | Status |
+| Stage | Status (2026-12-06) |
 | --- | --- |
-| Confirm the button advertises over BLE | Done |
-| List the button's services and characteristics | In progress |
-| Work out the image transfer protocol | Not started |
-| Send an image from a Python script | Not started |
-| Build a Swift app for macOS and iOS | Not started |
+| List the button's services and characteristics | Done |
+| Work out the image transfer protocol | Done |
+| Send images, GIFs, and slideshows from Python | Done, over Bluetooth and USB |
+| Build a macOS app | First version built. Tested with a simulated button, not yet with a real one. See [`app/README.md`](app/README.md) |
 
 ## Requirements
 
@@ -66,10 +66,11 @@ file is ignored by Git. To share results, copy the relevant parts into
 
 ## Project layout
 
+- `app/`: Lapel, the macOS app, and LapelKit, its protocol package.
 - `tools/`: Python scripts for exploring and talking to the button over
-  Bluetooth (`beam_explore.py`, `beam_char.py`) and USB serial
-  (`beam_serial.py`).
-- `docs/protocol.md`: What's known about the button's BLE protocol.
+  Bluetooth and USB.
+- `docs/protocol.md`: What's known about the button and its protocol.
+- `docs/app-design.md`: The app's design.
 
 ## Disclaimer
 
