@@ -23,7 +23,7 @@ delete content. For details, see the status table in
 | List the button's services and characteristics | Done |
 | Work out the image transfer protocol | Done |
 | Send images, GIFs, and slideshows from Python | Done, over Bluetooth and USB |
-| Build a macOS app | First version built. Tested with a simulated button, not yet with a real one. See [`app/README.md`](app/README.md) |
+| Build a macOS app | First version built. It connects to a real button and lists its contents. Changes are tested only with a simulated button. See [`app/README.md`](app/README.md) |
 
 ## Requirements
 
