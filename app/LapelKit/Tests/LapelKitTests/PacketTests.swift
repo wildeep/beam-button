@@ -103,4 +103,13 @@ extension Data {
         let digits = Array(hex)
         self.init(stride(from: 0, to: digits.count, by: 2).map { UInt8(String(digits[$0 ... $0 + 1]), radix: 16)! })
     }
+
+    @Test func typedPercentagesStayInRange() {
+        #expect(ButtonSettings.percentage(from: "30") == 30)
+        #expect(ButtonSettings.percentage(from: " 70 % ") == 70)
+        #expect(ButtonSettings.percentage(from: "222") == 100)
+        #expect(ButtonSettings.percentage(from: "-5") == 0)
+        #expect(ButtonSettings.percentage(from: "") == nil)
+        #expect(ButtonSettings.percentage(from: "3%0") == nil)
+    }
 }

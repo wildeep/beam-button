@@ -71,21 +71,13 @@ private struct ButtonInspector: View {
                     .help("Each image uses one space, and each GIF uses one for every frame. Some free space might not be usable.")
             }
             Section("Display") {
-                Slider(value: percent($model.settings.brightness), in: 0 ... 100) {
-                    Text("Brightness")
-                } minimumValueLabel: {
-                    Image(systemName: "sun.min").accessibilityLabel("Darker")
-                } maximumValueLabel: {
-                    Image(systemName: "sun.max").accessibilityLabel("Brighter")
-                }
-                .disabled(model.settings.autoAdjust)
+                PercentControl(title: "Brightness", value: $model.settings.brightness)
+                    .disabled(model.settings.autoAdjust)
                 Toggle("Adjust to Surrounding Light", isOn: $model.settings.autoAdjust)
             }
             Section {
                 Picker("Dim After", selection: $model.settings.autoDim) { delays }
-                Slider(value: percent($model.settings.dimLevel), in: 0 ... 100) {
-                    Text("Dimmed Brightness")
-                }
+                PercentControl(title: "Dimmed Brightness", value: $model.settings.dimLevel)
                 Picker("Turn Off After", selection: $model.settings.autoOff) { delays }
             } header: {
                 Text("Battery Saving")
@@ -104,10 +96,57 @@ private struct ButtonInspector: View {
                 .tag(seconds)
         }
     }
+}
 
-    private func percent(_ value: Binding<Int>) -> Binding<Double> {
-        Binding { Double(value.wrappedValue) } set: { value.wrappedValue = Int($0.rounded()) }
+/// A slider with a text field and stepper for exact values.
+private struct PercentControl: View {
+    let title: String
+    @Binding var value: Int
+    /// What's being typed. It's applied only with Return or when the field loses
+    /// focus. TextField's own number formatting applies each keystroke.
+    @State private var text = ""
+    @FocusState private var isEditing: Bool
+
+    private var limited: Binding<Int> {
+        Binding { value } set: { value = min(max($0, 0), 100) }
     }
+
+    var body: some View {
+        VStack {
+            LabeledContent(title) {
+                HStack(spacing: 4) {
+                    TextField(title, text: $text)
+                        .focused($isEditing)
+                        .onSubmit(commit)
+                        .onExitCommand(perform: showValue)
+                        .onChange(of: isEditing) { if !isEditing { commit() } }
+                        .onChange(of: value, initial: true) { showValue() }
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .multilineTextAlignment(.trailing)
+                        .monospacedDigit()
+                        .frame(width: 56)
+                    Stepper(title, value: limited, in: 0 ... 100)
+                        .labelsHidden()
+                }
+            }
+            Slider(value: Binding { Double(value) } set: { limited.wrappedValue = Int($0.rounded()) }, in: 0 ... 100) {
+                Text(title)
+            } minimumValueLabel: {
+                Image(systemName: "sun.min").accessibilityLabel("Darker")
+            } maximumValueLabel: {
+                Image(systemName: "sun.max").accessibilityLabel("Brighter")
+            }
+            .labelsHidden()
+        }
+    }
+
+    private func commit() {
+        if let typed = ButtonSettings.percentage(from: text) { value = typed }
+        showValue()
+    }
+
+    private func showValue() { text = "\(value)%" }
 }
 
 /// Plays a GIF at its own speed. With Reduce Motion on, it plays only when the

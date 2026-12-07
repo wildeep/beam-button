@@ -73,6 +73,15 @@ public struct ButtonSettings: Sendable, Equatable {
     public init() {}
 }
 
+extension ButtonSettings {
+    /// Reads a typed percentage, such as "70" or "70%", limited to 0 to 100.
+    public static func percentage(from text: String) -> Int? {
+        var text = text.trimmingCharacters(in: .whitespaces)
+        if text.hasSuffix("%") { text = text.dropLast().trimmingCharacters(in: .whitespaces) }
+        return Int(text).map { min(max($0, 0), 100) }
+    }
+}
+
 public enum Limits {
     public static let slots = 112
     public static let clips = 22
