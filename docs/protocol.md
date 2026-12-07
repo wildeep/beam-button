@@ -171,8 +171,8 @@ before the Mac app is designed. These come before the numbered list below.
 
 8. **A 3-second function hold switches to a slideshow.** It did nothing on
     2026-12-05, as the firmware predicts with no slideshows stored. Retest
-    with a slideshow stored (not yet done). Can run during the USB slideshow
-    test in question 10.
+    with a slideshow stored (not yet done; skipped during the USB slideshow
+    test on 2026-12-06).
 
 ### Storage cleanup and rescue
 
@@ -186,25 +186,13 @@ before the Mac app is designed. These come before the numbered list below.
     their header ID.
 10. **Test the USB packet commands.** Decoded 2026-12-06 from the
     firmware; see [Desktop app USB packets](#desktop-app-usb-packets).
-    The read-only commands work (confirmed 2026-12-06), except 4, which
-    needs a stored slideshow. A single-image upload with Transfer (30)
+    The read-only commands work (confirmed 2026-12-06). A single-image upload with Transfer (30)
     works, and the image shows by itself (confirmed 2026-12-06). The test
     image is deleted. A GIF clip upload and Activate (8) also work,
     and the clip plays correctly (confirmed 2026-12-06). The test clip is
-    deleted. Still to test: the time for a larger JPEG, and a slideshow over
-    USB, which also tests command 4. The slideshow was sent on 2026-12-06
-    and plays correctly without an Activate (confirmed). Still to do: the
-    cleanup.
-    The command, with three stored images and no new pictures:
-
-    ```
-    python3 tools/beam_usb_upload.py --slides 0x269a4 0x26d11 0xb36c0ae0 --interval 5 --id 0x7e570042 --send
-    ```
-
-    Expected: the three images play in order without an Activate, the slides
-    read back the same, command 3 lists the slideshow, and the image list
-    and free slots don't change. Cleanup over BLE: write `0x269ab` to a0001,
-    then the slideshow's ID to c0004.
+    deleted. A slideshow also works and plays without an
+    Activate, and command 4 lists its slides (confirmed 2026-12-06). The
+    test slideshow is deleted. Still to test: the time for a larger JPEG.
     **Never send 7, 13, 17, or 31.**
 
 ### Lower priority
@@ -777,7 +765,10 @@ header took 0.1 s and storing the list 0.1 s, with status 0. Command 4
 returned the three slides in order, and command 3 went from no entries to
 listing the slideshow. The 49 images and frames and the 63 free slots didn't
 change. The three images loop on the display, about 5 s each (checked by
-eye), without an Activate.
+eye), without an Activate. Afterward, writing `0x269ab` to a0001 and the
+slideshow's ID to c0004 over BLE removed it: c0001 read `00`, command 3
+listed nothing, and the image list, free slots, and settings matched those
+from before.
 
 **Uploader:** `tools/beam_usb_upload.py` uploads a still image or a GIF
 clip, or creates a slideshow of stored content with `--slides`. It only prints its plan unless given `--send`. Interrupted uploads are
