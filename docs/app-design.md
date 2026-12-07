@@ -9,13 +9,13 @@ Working name: **Lapel**. The name avoids the BEAM trademark and fits the
 HIG's limit of 16 characters for an app name.
 
 Status: the first version is built in `app/`. On 2026-12-06 it was tested
-with the simulated button, and it connected to the real button and listed its
-contents. It hasn't changed anything on the real button; see
+with the simulated button. With the real button, it connected, listed the
+contents, and showed another item. The other changes are still to be tested; see
 [Before the first run on the real button](#before-the-first-run-on-the-real-button).
 
 | Checked with the simulated button | Not checked yet |
 | --- | --- |
-| Connect, list, show, delete, and refresh | Showing, adding, deleting, and changing settings on the real button |
+| Connect, list, show, delete, and refresh | Adding, deleting, and changing settings on the real button |
 | Add an image from the file picker; move it by dragging and with arrow keys | Paste, and drag and drop from Finder or Photos |
 | Reduce a 40-frame GIF to 24 frames, and cancel its upload | A GIF upload that runs to the end in the app, and GIF preview playback |
 | Change brightness and auto dim, and read auto dim back | VoiceOver, Reduce Motion, and Increase Contrast |
@@ -157,4 +157,6 @@ Needs Xcode 27 and macOS 26 or later. No paid developer account:
    IDs, types, and frame counts, the item on display, and the free-slot count
    (63) matched the last known contents.
 3. With the owner's approval each time: show an item, change the
-   brightness and restore it, then upload and delete a test image.
+   brightness and restore it, then upload and delete a test image. Showing an
+   item is done (2026-12-06): Lapel switched from 0x269ab to 0x920f66d6 and
+   back, and the owner saw the display change.
