@@ -24,7 +24,7 @@ What a Mac app can do with the button, as of 2026-12-06:
 | Work on battery power | Confirmed, except uploads | Connects and reads on battery. Upload on battery untested. See [Battery tests](#battery-tests) |
 | Reclaim the 35 orphaned slots | No method yet | [Orphaned slots](#orphaned-slots) |
 | Read settings, counts, and content IDs over USB | Confirmed | `tools/beam_usb.py`. The GIF list can be incomplete. See [Desktop app USB packets](#desktop-app-usb-packets) |
-| Upload over USB (command 30) | Confirmed for images and GIF clips | About 5 s per image or frame, no Bluetooth needed. `tools/beam_usb_upload.py`. Slideshows are ready to test. See [USB transfer](#usb-transfer) |
+| Upload over USB (command 30) | Confirmed for images and GIF clips | About 5 s per image or frame, no Bluetooth needed. `tools/beam_usb_upload.py`. Slideshows are stored correctly; playback not checked yet. See [USB transfer](#usb-transfer) |
 | Copy images off the button | No method known | Neither BLE nor the USB packets have a read channel for image data |
 | Mac app | Not started | |
 
@@ -78,7 +78,7 @@ What a Mac app can do with the button, as of 2026-12-06:
   Checked the GIF steps in the firmware and added GIF clips to the
   uploader, then uploaded a three-frame clip over USB in 14.1 s.
   Checked the slideshow steps in the firmware and added slideshows to the
-  uploader. Not sent to the button yet.
+  uploader, then created a three-slide slideshow over USB in about 0.2 s.
 
 ## Open questions and planned tests
 
@@ -192,8 +192,9 @@ before the Mac app is designed. These come before the numbered list below.
     image is deleted. A GIF clip upload and Activate (8) also work,
     and the clip plays correctly (confirmed 2026-12-06). The test clip is
     deleted. Still to test: the time for a larger JPEG, and a slideshow over
-    USB, which also tests command 4. Planned slideshow test, with three
-    stored images and no new pictures:
+    USB, which also tests command 4. The slideshow was sent on 2026-12-06
+    and read back correctly; still to check: how it plays, and the cleanup.
+    The command, with three stored images and no new pictures:
 
     ```
     python3 tools/beam_usb_upload.py --slides 0x269a4 0x26d11 0xb36c0ae0 --interval 5 --id 0x7e570042 --send
@@ -742,7 +743,7 @@ it the active content, so it shows without an Activate command. Confirmed
 A GIF clip needs an Activate (8) at the end. Guess: each stored frame
 becomes the active image, so without it the display stays on the last frame.
 
-**Slideshows (from the firmware, 2026-12-06, not tested).** When the whole
+**Slideshows (from the firmware, 2026-12-06).** When the whole
 list has arrived, the button (0x0801aa10) creates the slideshow, adds each
 slide by its content ID, sets the interval, and shows the slideshow. So it
 shouldn't need an Activate. No image data is written, and no slots are used.
@@ -768,6 +769,13 @@ Things to watch for:
 
 The uploader checks the slide IDs and the slideshow ID first, and refuses
 lists of 0, 13, 26, or more than 28 slides, and repeated slides.
+
+**First USB slideshow (2026-12-06).** Created slideshow `0x7e570042` from
+`0x269a4`, `0x26d11`, and `0xb36c0ae0` with a 5 s interval. Confirmed: the
+header took 0.1 s and storing the list 0.1 s, with status 0. Command 4
+returned the three slides in order, and command 3 went from no entries to
+listing the slideshow. The 49 images and frames and the 63 free slots didn't
+change. Not checked yet: whether it plays without an Activate.
 
 **Uploader:** `tools/beam_usb_upload.py` uploads a still image or a GIF
 clip, or creates a slideshow of stored content with `--slides`. It only prints its plan unless given `--send`. Interrupted uploads are
