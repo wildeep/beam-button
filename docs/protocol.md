@@ -141,8 +141,8 @@ before the Mac app is designed. These come before the numbered list below.
    hour or so until the button turns off. From 2026-12-06: about 3% in
    8 minutes with a Bluetooth connection held open.
 2. **Upload on battery power.** Answered 2026-12-06: a single-image upload
-   works; see [Battery tests](#battery-tests). Still to do: check the
-   display by eye, and delete test image `0x7e570043`.
+   works; see [Battery tests](#battery-tests). The test image is deleted.
+   Not tested: a long GIF on battery.
 
 ### Content management
 
@@ -1152,7 +1152,9 @@ On 2026-12-06, with the USB cable unplugged. Confirmed:
 - **Uploading an image works on battery.** `samples/usb_test.png` (11,480
   JPEG bytes) uploaded over BLE as `0x7e570043` in 8.4 s. Every reply was
   `00`. Afterward a0001 read the new ID, b0001 went from 49 to 50, and
-  a0006 from 63 to 62. 2a19 read 99% before and after.
+  a0006 from 63 to 62. 2a19 read 99% before and after. The display showed
+  the image, upright. Deleting it with b0004 also worked on battery: the
+  image list, free slots, and clip count matched those from before.
 - **A connection keeps the button advertising.** After a 7-minute
   connection with no button presses, a scan found the button 1.7 s after
   the disconnect. So the 6-minute window counts from the end of the last
