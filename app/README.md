@@ -2,9 +2,9 @@
 
 Lapel is a macOS app that manages the pictures on a BEAM Smart Button.
 
-As of 2026-12-06, connecting, listing, and showing items work with a real
-button. Adding and deleting items and changing settings have been tested only
-with the simulated button.
+As of 2026-12-06, connecting, listing, showing items, and changing the
+brightness work with a real button. Adding and deleting items and changing the
+other settings have been tested only with the simulated button.
 
 ## Build and run
 
