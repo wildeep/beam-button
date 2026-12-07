@@ -221,10 +221,10 @@ def print_plan(steps, verbose):
 
 # --- Sending ----------------------------------------------------------------
 
-async def send(steps, is_gif, slots_needed):
+async def send(steps, is_gif, slots_needed, scan_seconds=20):
     from bleak import BleakClient, BleakScanner  # only when really sending
 
-    print("Searching for the button (up to 20 seconds)...")
+    print(f"Searching for the button (up to {scan_seconds:g} seconds)...", flush=True)
     seen = {}
 
     def on_seen(d, adv):
@@ -232,7 +232,7 @@ async def send(steps, is_gif, slots_needed):
 
     async with BleakScanner(detection_callback=on_seen) as scanner:
         device = None
-        for _ in range(40):
+        for _ in range(max(1, round(scan_seconds * 2))):
             await asyncio.sleep(0.5)
             device = next((d for d in scanner.discovered_devices
                            if (seen.get(d.address, ("",))[0]).upper().startswith("BEAM")), None)
@@ -329,6 +329,8 @@ def main():
                              "or re-encoding (for testing what the decoder accepts)")
     parser.add_argument("--send", action="store_true",
                         help="really upload over Bluetooth (default: print the plan only)")
+    parser.add_argument("--scan", type=float, default=20, metavar="SECONDS",
+                        help="how long to search for the button (default 20)")
     args = parser.parse_args()
 
     if args.raw:
@@ -357,7 +359,7 @@ def main():
     if not args.send:
         print("\nPrint-only. Nothing was sent. Add --send to upload.")
         return
-    asyncio.run(send(steps, is_gif, len(frames)))
+    asyncio.run(send(steps, is_gif, len(frames), args.scan))
 
 
 if __name__ == "__main__":

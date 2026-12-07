@@ -140,7 +140,20 @@ before the Mac app is designed. These come before the numbered list below.
    hour or so until the button turns off. From 2026-12-06: about 3% in
    8 minutes with a Bluetooth connection held open.
 2. **Upload on battery power.** Connecting and reading work on battery
-   (confirmed 2026-12-06).
+   (confirmed 2026-12-06). From the firmware, uploads should work too; see
+   [Uploads on battery](#uploads-on-battery). Planned test, with the USB
+   cable unplugged and the battery above 50%:
+
+   ```
+   python3 tools/beam_char.py --scan 600 read 2a19 a0001 a0006 b0001
+   python3 tools/beam_upload.py samples/usb_test.png --id 0x7e570043 --scan 600 --send
+   python3 tools/beam_char.py --scan 120 read 2a19 a0001 a0006 b0001
+   ```
+
+   Expected: the arrow image shows, upright. a0001 reads the new ID, b0001
+   goes from 49 to 50, and a0006 from 63 to 62. Compare the upload time
+   with one on USB power. Cleanup: write `0x269ab` to a0001, then the test
+   ID to b0004.
 
 ### Content management
 
@@ -1121,6 +1134,22 @@ wake-up for the shortest of the auto-dim time, the auto-off time, and the
 slideshow interval, capped at 30 seconds and shortened by 5 seconds. A
 button press also wakes it. Whether the display keeps its image in stop mode
 isn't known. Guess: it does, because the panel has its own memory.
+
+### Uploads on battery
+
+From the firmware, 2026-12-06. Not tested on hardware:
+
+- **No battery check found.** The BLE transfer request (0x0800cdf2) and
+  start (0x0800d096) handlers don't check the charge or USB power.
+- **The button stays awake.** The transfer request sets a flag (read by
+  0x0800c90e), and the main loop doesn't enter stop mode while it's set.
+- **A lost connection resets the transfer.** The disconnect handler
+  (0x0800d7a4) clears the transfer state and the flag, so an interrupted
+  upload doesn't keep the button awake.
+- **Saving waits.** Below 5% charge (guess: the value compared at
+  0x080086bc is the percentage), the main loop saves the settings and the
+  entity data to flash, but not during a transfer. So avoid uploads on a
+  nearly empty battery.
 
 ### Battery tests
 
