@@ -26,7 +26,7 @@ What a Mac app can do with the button, as of 2026-12-06:
 | Read settings, counts, and content IDs over USB | Confirmed | `tools/beam_usb.py`. The GIF list can be incomplete. See [Desktop app USB packets](#desktop-app-usb-packets) |
 | Upload over USB (command 30) | Confirmed for images, GIF clips, and slideshows | About 5 s per image or frame, no Bluetooth needed. `tools/beam_usb_upload.py`. See [USB transfer](#usb-transfer) |
 | Copy images off the button | No method known | Neither BLE nor the USB packets have a read channel for image data |
-| Mac app | Confirmed for listing, showing, adding an image, deleting an image, and brightness | Adding and deleting GIFs, and the other settings, are tested only with a simulated button. See [`app/README.md`](../app/README.md) and [Mac app design](app-design.md) |
+| Mac app | Confirmed for listing, showing, adding and deleting images and GIFs, and brightness | The other settings aren't tested from the app on the real button. See [`app/README.md`](../app/README.md) and [Mac app design](app-design.md) |
 
 ## Progress
 
@@ -84,7 +84,8 @@ What a Mac app can do with the button, as of 2026-12-06:
   simulated button. Lapel then connected to the real button and listed
   all eight items correctly, switched the display to another GIF and
   back, and changed the brightness from 70 to 30 and back.
-  It also uploaded a test image and deleted it, which freed its slot.
+  It also uploaded a test image and a three-frame test GIF and deleted
+  them, which freed their slots.
 
 ## Open questions and planned tests
 

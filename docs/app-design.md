@@ -11,14 +11,14 @@ HIG's limit of 16 characters for an app name.
 Status: the first version is built in `app/`. On 2026-12-06 it was tested
 with the simulated button. With the real button, it connected, listed the
 contents, showed another item, changed the brightness, and added and deleted an
-image. GIFs and the other settings are still to be tested there; see
+image and a GIF. The other settings are still to be tested there; see
 [Before the first run on the real button](#before-the-first-run-on-the-real-button).
 
 | Checked with the simulated button | Not checked yet |
 | --- | --- |
-| Connect, list, show, delete, and refresh | Adding and deleting GIFs, and changing settings other than brightness, on the real button |
+| Connect, list, show, delete, and refresh | Changing settings other than brightness on the real button |
 | Add an image from the file picker; move it by dragging and with arrow keys | Paste, and drag and drop from Finder or Photos |
-| Reduce a 40-frame GIF to 24 frames, and cancel its upload | A GIF upload that runs to the end in the app, and GIF preview playback |
+| Reduce a 40-frame GIF to 24 frames, and cancel its upload | Uploading a 24-frame GIF to the end |
 | Change brightness and auto dim, and read auto dim back | VoiceOver, Reduce Motion, and Increase Contrast |
 | Menus, shortcuts, toolbar customization, and light and dark appearance | Full screen and right-to-left layout |
 | Close the window during an upload and cancel quitting | Choosing **Stop and Quit** |
@@ -164,4 +164,6 @@ Needs Xcode 27 and macOS 26 or later. No paid developer account:
    70 to 30 and back to 70, each read back after a refresh, and the owner saw
    the display dim. Upload and delete are done (2026-12-06): the test image
    (0xf266978f) showed the right way up. Deleting it returned the button to 8
-   items and 63 free slots.
+   items and 63 free slots. A three-frame GIF (0xe7fc0107) also played in the
+   right order, in Lapel's preview and on the button, and deleting it freed
+   all three slots.
