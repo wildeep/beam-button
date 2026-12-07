@@ -24,7 +24,7 @@ What a Mac app can do with the button, as of 2026-12-06:
 | Work on battery power | Confirmed, except uploads | Connects and reads on battery. Upload on battery untested. See [Battery tests](#battery-tests) |
 | Reclaim the 35 orphaned slots | No method yet | [Orphaned slots](#orphaned-slots) |
 | Read settings, counts, and content IDs over USB | Confirmed | `tools/beam_usb.py`. The GIF list can be incomplete. See [Desktop app USB packets](#desktop-app-usb-packets) |
-| Upload over USB (command 30) | Confirmed for images and GIF clips | About 5 s per image or frame, no Bluetooth needed. `tools/beam_usb_upload.py`. Slideshows untested. See [USB transfer](#usb-transfer) |
+| Upload over USB (command 30) | Confirmed for images and GIF clips | About 5 s per image or frame, no Bluetooth needed. `tools/beam_usb_upload.py`. Slideshows are ready to test. See [USB transfer](#usb-transfer) |
 | Copy images off the button | No method known | Neither BLE nor the USB packets have a read channel for image data |
 | Mac app | Not started | |
 
@@ -77,6 +77,8 @@ What a Mac app can do with the button, as of 2026-12-06:
   `tools/beam_usb_upload.py`. Uploaded the first image over USB in 4.8 s.
   Checked the GIF steps in the firmware and added GIF clips to the
   uploader, then uploaded a three-frame clip over USB in 14.1 s.
+  Checked the slideshow steps in the firmware and added slideshows to the
+  uploader. Not sent to the button yet.
 
 ## Open questions and planned tests
 
@@ -169,7 +171,8 @@ before the Mac app is designed. These come before the numbered list below.
 
 8. **A 3-second function hold switches to a slideshow.** It did nothing on
     2026-12-05, as the firmware predicts with no slideshows stored. Retest
-    with a slideshow stored (not yet done).
+    with a slideshow stored (not yet done). Can run during the USB slideshow
+    test in question 10.
 
 ### Storage cleanup and rescue
 
@@ -188,8 +191,18 @@ before the Mac app is designed. These come before the numbered list below.
     works, and the image shows by itself (confirmed 2026-12-06). The test
     image is deleted. A GIF clip upload and Activate (8) also work,
     and the clip plays correctly (confirmed 2026-12-06). The test clip is
-    deleted. Still to
-    test: a slideshow over USB, and the time for a larger JPEG.
+    deleted. Still to test: the time for a larger JPEG, and a slideshow over
+    USB, which also tests command 4. Planned slideshow test, with three
+    stored images and no new pictures:
+
+    ```
+    python3 tools/beam_usb_upload.py --slides 0x269a4 0x26d11 0xb36c0ae0 --interval 5 --id 0x7e570042 --send
+    ```
+
+    Expected: the three images play in order without an Activate, the slides
+    read back the same, command 3 lists the slideshow, and the image list
+    and free slots don't change. Cleanup over BLE: write `0x269ab` to a0001,
+    then the slideshow's ID to c0004.
     **Never send 7, 13, 17, or 31.**
 
 ### Lower priority
@@ -536,9 +549,11 @@ commands in about 2 s:
 entries from 0 up to the stored count, but deletes leave gaps and can make
 the count too low. In the last factory option 15 dump, the clips were in
 entries 0, 3, 4, 5, and 6 with `numGifClipEntities` at 4, so command 2
-stopped at entry 3. `numSlideShowEntities` was -2 after the slideshow
-tests, so guess: command 3 stays empty even after the next slideshow is
-created. Use BLE (`tools/beam_list.py`) for a full list of clips.
+stopped at entry 3. Slideshows start out better: creating one while the
+count is 0 or less sets the count to 1 and uses entry 0 (0x080013c6), so
+command 3 should list the next slideshow (from the firmware; an earlier
+guess here said it wouldn't). It can still miss one after a delete leaves a
+gap. Command 4 searches all 56 entries by ID. Use BLE (`tools/beam_list.py`) for a full list of clips.
 
 The USB receive code in the factory menu (around 0x08018398) checks each
 buffer: when the first byte is `07` and the second is below 0x22, it
@@ -616,7 +631,7 @@ column come from the app; behavior comes from the firmware.
 | 1 | Read images | none | Lists image and frame IDs, 6 per reply (8 bytes each). Status 5 means more; continue with command 5 | Yes (read-only) |
 | 2 | Read GIFs | none | Same, for GIF clips. Can be incomplete | Yes (read-only) |
 | 3 | Read slideshow | none | Same, for slideshows. Can be incomplete | Yes (read-only) |
-| 4 | Read slideshow images | 8-byte ID | Same, for the slides of the slideshow with that ID. The packet must be exactly 16 bytes | Yes (read-only) |
+| 4 | Read slideshow images | 8-byte ID | Same, for the slides of the slideshow with that ID. The packet must be exactly 16 bytes, and so must each command 5 packet that asks for the next part: repeat the ID in it. An unknown ID gives an empty list | Yes (read-only) |
 | 5 | Next part | depends | Continues the last command; carries data during a transfer | Only as part of 1–4, 12, or 30 |
 | 6 | Read MAC address | none | Returns the Bluetooth address. Private: don't record it | Yes (read-only) |
 | 7 | Ping, delete | type + 8-byte ID | **Deletes content.** Data byte 0 picks the type (1 image, 2 slideshow, 3 GIF clip), bytes 1–8 are the content ID, then entity command 1 (delete). A Ping with no data would act on leftover buffer bytes | **No** |
@@ -727,8 +742,35 @@ it the active content, so it shows without an Activate command. Confirmed
 A GIF clip needs an Activate (8) at the end. Guess: each stored frame
 becomes the active image, so without it the display stays on the last frame.
 
+**Slideshows (from the firmware, 2026-12-06, not tested).** When the whole
+list has arrived, the button (0x0801aa10) creates the slideshow, adds each
+slide by its content ID, sets the interval, and shows the slideshow. So it
+shouldn't need an Activate. No image data is written, and no slots are used.
+Things to watch for:
+
+- **Missing slide:** an ID that isn't stored gives status 4 and leaves a
+  partial slideshow. If the first slide is the missing one, the entry has no
+  slides, and c0004 skips entries with no slides, so it couldn't be deleted
+  that way. Check every ID first.
+- **Existing slideshow ID:** the header doesn't check for it. The button
+  selects the old slideshow, then fails with status 4 at its first filled
+  position. Use a new ID.
+- **No more than 28 slides:** a slideshow has 112 positions, but deleting one
+  (0x08001c80) clears only the first 28. Positions after that stay filled,
+  so a later slideshow in the same entry would fail there. This also applies
+  to slideshows created over BLE.
+- **Slide count of 0:** never send it. The header alone would count as a
+  complete list, and the next command 30 would create an empty slideshow.
+- **Interrupted list:** the state doesn't reset by itself. Sending too much
+  data gives status 2 but, unlike for a frame, no reset; the next empty
+  command 30 resets it. Filler parts of 52 bytes could complete a list of 13
+  or 26 slides by accident.
+
+The uploader checks the slide IDs and the slideshow ID first, and refuses
+lists of 0, 13, 26, or more than 28 slides, and repeated slides.
+
 **Uploader:** `tools/beam_usb_upload.py` uploads a still image or a GIF
-clip. It only prints its plan unless given `--send`. Interrupted uploads are
+clip, or creates a slideshow of stored content with `--slides`. It only prints its plan unless given `--send`. Interrupted uploads are
 tested only against a simulated button.
 
 **First USB GIF upload (confirmed 2026-12-06).** Uploaded
