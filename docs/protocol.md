@@ -21,7 +21,7 @@ What a Mac app can do with the button, as of 2026-12-06:
 | Create and delete a slideshow (c service) | Confirmed | Intervals of 5, 10, 20, 30, 60, 300, 1200, or 3600 s. GIF clips work as slides. `tools/beam_slideshow.py`. See [Slideshow sequence](#slideshow-sequence) |
 | List content over BLE (b0001–b0003, d0001–d0005) | Confirmed | `tools/beam_list.py`. See [Listing content](#listing-content) |
 | Change settings (brightness, auto adjust, auto dim, dim level) | Confirmed | Each takes effect at once. Auto off needs battery power to test. See [Settings tests](#settings-tests) |
-| Work on battery power | Confirmed, except uploads | Connects and reads on battery. Upload on battery untested. See [Battery tests](#battery-tests) |
+| Work on battery power | Confirmed | Connects, reads, and uploads an image on battery. See [Battery tests](#battery-tests) |
 | Reclaim the 35 orphaned slots | No method yet | [Orphaned slots](#orphaned-slots) |
 | Read settings, counts, and content IDs over USB | Confirmed | `tools/beam_usb.py`. The GIF list can be incomplete. See [Desktop app USB packets](#desktop-app-usb-packets) |
 | Upload over USB (command 30) | Confirmed for images, GIF clips, and slideshows | About 5 s per image or frame, no Bluetooth needed. `tools/beam_usb_upload.py`. See [USB transfer](#usb-transfer) |
@@ -78,7 +78,8 @@ What a Mac app can do with the button, as of 2026-12-06:
   Checked the GIF steps in the firmware and added GIF clips to the
   uploader, then uploaded a three-frame clip over USB in 14.1 s.
   Checked the slideshow steps in the firmware and added slideshows to the
-  uploader, then created a three-slide slideshow over USB in about 0.2 s. It plays by itself.
+  uploader, then created a three-slide slideshow over USB in about 0.2 s.
+  It plays by itself. Uploaded an image over BLE on battery power in 8.4 s.
 
 ## Open questions and planned tests
 
@@ -112,7 +113,7 @@ before the Mac app is designed. These come before the numbered list below.
   whether idle seconds (a0005) does anything.
 - **F. Battery and charging.** Mostly answered 2026-12-06; see
   [Battery tests](#battery-tests). Open: battery life (a run of several
-  hours), uploads on battery, how accurate 2a19 is as the battery
+  hours), how accurate 2a19 is as the battery
   empties, and what makes a charging screen appear (none did on replug).
 - **G. The accelerometer.** Answered 2026-12-06: it works, but no
   feature uses it. It's turned on at startup and read only by factory
@@ -139,21 +140,9 @@ before the Mac app is designed. These come before the numbered list below.
 1. **Battery life.** Unplug, note 2a19 and the time, and check every
    hour or so until the button turns off. From 2026-12-06: about 3% in
    8 minutes with a Bluetooth connection held open.
-2. **Upload on battery power.** Connecting and reading work on battery
-   (confirmed 2026-12-06). From the firmware, uploads should work too; see
-   [Uploads on battery](#uploads-on-battery). Planned test, with the USB
-   cable unplugged and the battery above 50%:
-
-   ```
-   python3 tools/beam_char.py --scan 600 read 2a19 a0001 a0006 b0001
-   python3 tools/beam_upload.py samples/usb_test.png --id 0x7e570043 --scan 600 --send
-   python3 tools/beam_char.py --scan 120 read 2a19 a0001 a0006 b0001
-   ```
-
-   Expected: the arrow image shows, upright. a0001 reads the new ID, b0001
-   goes from 49 to 50, and a0006 from 63 to 62. Compare the upload time
-   with one on USB power. Cleanup: write `0x269ab` to a0001, then the test
-   ID to b0004.
+2. **Upload on battery power.** Answered 2026-12-06: a single-image upload
+   works; see [Battery tests](#battery-tests). Still to do: check the
+   display by eye, and delete test image `0x7e570043`.
 
 ### Content management
 
@@ -1137,7 +1126,9 @@ isn't known. Guess: it does, because the panel has its own memory.
 
 ### Uploads on battery
 
-From the firmware, 2026-12-06. Not tested on hardware:
+From the firmware, 2026-12-06. An upload on battery then worked (see
+[Battery tests](#battery-tests)); the details below are from the firmware
+only:
 
 - **No battery check found.** The BLE transfer request (0x0800cdf2) and
   start (0x0800d096) handlers don't check the charge or USB power.
@@ -1158,6 +1149,10 @@ On 2026-12-06, with the USB cable unplugged. Confirmed:
 - **Connecting and reading work on battery.** 2a19 read 100% just after
   unplugging, then 99%, 98%, and 97% over the next 7 minutes, with a
   Bluetooth connection held open the whole time.
+- **Uploading an image works on battery.** `samples/usb_test.png` (11,480
+  JPEG bytes) uploaded over BLE as `0x7e570043` in 8.4 s. Every reply was
+  `00`. Afterward a0001 read the new ID, b0001 went from 49 to 50, and
+  a0006 from 63 to 62. 2a19 read 99% before and after.
 - **A connection keeps the button advertising.** After a 7-minute
   connection with no button presses, a scan found the button 1.7 s after
   the disconnect. So the 6-minute window counts from the end of the last
