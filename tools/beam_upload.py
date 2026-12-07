@@ -16,7 +16,8 @@ Bluetooth only works from the macOS Terminal app, not from Claude's shell.
 
 With --send, the tool first reads and prints the values it's about to
 overwrite (a0001, a0007, and for a GIF d0003 and d0005), so they can be
-restored. It never writes to the characteristics that erase, unpair, or
+restored. It refuses a GIF if the button's clip count (d0001) is 0 or less,
+because the new clip could replace a stored one. It never writes to the characteristics that erase, unpair, or
 delete content.
 """
 
@@ -36,6 +37,7 @@ CHARS = {
     "a0001": "72530001-742a-4d46-b9da-685278cf4f1a",  # ACTIVATE_ENTITY
     "a0006": "72530006-742a-4d46-b9da-685278cf4f1a",  # FREE_SPACE
     "a0007": "72530007-742a-4d46-b9da-685278cf4f1a",  # CONFIG_ID
+    "d0001": "99ce0001-4d11-4477-b0fc-cf126889724c",  # GIF_COUNT
     "d0003": "99ce0003-4d11-4477-b0fc-cf126889724c",  # GIF_ID
     "d0005": "99ce0005-4d11-4477-b0fc-cf126889724c",  # FRAME_COUNT
     "e0001": "5cee0001-f17a-43c4-b4c6-1771fca1bc8f",  # DATA_CONTROL
@@ -264,6 +266,15 @@ async def send(steps, is_gif, slots_needed):
         print(f"Free slots: {free}; this upload needs {slots_needed}.")
         if free < slots_needed:
             sys.exit("Not enough free slots. Nothing was written.")
+        if is_gif:
+            # With a clip count of 0 or less, the firmware writes the new clip
+            # to entry 0 without checking that it's empty. Deletes can make the
+            # count too low. It's a signed byte: fe means -2.
+            clips = int.from_bytes(await read("d0001"), "little", signed=True)
+            print(f"Clip count: {clips}.")
+            if clips <= 0:
+                sys.exit(f"The button's clip count is {clips}, so a new clip could replace "
+                         "a stored one. Nothing was written.")
         seg = int.from_bytes(await read("e0003"), "little")
         if seg != EXPECTED_SEGMENT_SIZE:
             sys.exit(f"Segment size is {seg}, not {EXPECTED_SEGMENT_SIZE}. "

@@ -9,9 +9,9 @@ app version 1.8.5):
     1. Write the slideshow ID (8 bytes) to c0003. The app writes it twice.
     2. For each slide: write its position (1 byte) to c0006, then its
        content ID (8 bytes) to c0007.
-    3. Write the seconds per slide (2 bytes) to c0008. The app never sends
-       less than 10. On firmware 1.5.88 the button keeps 10 whatever is
-       sent (tested 2026-12-05).
+    3. Write the seconds per slide (2 bytes) to c0008. Firmware 1.5.88
+       accepts only 5, 10, 20, 30, 60, 300, 1200, and 3600, and ignores
+       other values. The app never sends less than 10.
     4. Write the charging-screen ID (8 bytes) to c0009: one of the slides,
        or 0 for none. Don't read c0009: reading it disconnects the button.
     5. Write the current Unix time to a0007 (config ID), then the slideshow
@@ -20,6 +20,9 @@ app version 1.8.5):
 Without --send, the script prints its plan and doesn't connect. It doesn't
 write to any characteristic that deletes content. To remove a slideshow,
 write its ID to c0004; its slides stay stored as ordinary content.
+
+A slideshow can have at most 28 slides here. The button has room for 112,
+but deleting a slideshow clears only the first 28 positions.
 
 Examples:
     python3 tools/beam_slideshow.py 0x7e570030 0x7e570020 0x7e570021
@@ -33,6 +36,9 @@ import time
 from bleak import BleakClient
 
 from beam_char import find_button, resolve, stamp
+
+INTERVALS = (5, 10, 20, 30, 60, 300, 1200, 3600)  # seconds; the firmware ignores others
+MAX_SLIDES = 28
 
 
 def le(value: int, size: int) -> bytes:
@@ -61,8 +67,8 @@ async def main():
     parser.add_argument("id", type=to_int, help="the new slideshow's content ID")
     parser.add_argument("slides", type=to_int, nargs="+",
                         help="content IDs of stored images or GIF clips, in order")
-    parser.add_argument("--interval", type=int, default=10,
-                        help="seconds per slide (default 10, the app's minimum)")
+    parser.add_argument("--interval", type=int, default=10, choices=INTERVALS,
+                        help="seconds per slide (default 10)")
     parser.add_argument("--charging", type=to_int, default=0,
                         help="content ID to show while charging; one of the slides, or 0 (default)")
     parser.add_argument("--no-activate", action="store_true", help="don't write a0001")
@@ -70,8 +76,8 @@ async def main():
                         help="connect and write; without it, only print the plan")
     parser.add_argument("--scan", type=float, default=30, metavar="SECONDS")
     args = parser.parse_args()
-    if not 1 <= len(args.slides) <= 255:
-        parser.error("give between 1 and 255 slides")
+    if len(args.slides) > MAX_SLIDES:
+        parser.error(f"give at most {MAX_SLIDES} slides")
     if args.charging and args.charging not in args.slides:
         parser.error("--charging must be one of the slides, or 0")
 

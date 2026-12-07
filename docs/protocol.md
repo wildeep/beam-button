@@ -708,8 +708,8 @@ gets status 0 with command code 0.
   without checking that it's empty (entity command 0, also used by BLE).
   Deletes make the count too low, so after enough of them a new clip could
   replace a stored clip and orphan its frames. The USB uploader refuses a
-  clip when command 2 lists nothing. `tools/beam_upload.py` doesn't check
-  this yet.
+  clip when command 2 lists nothing, and `tools/beam_upload.py` refuses one
+  when d0001 is 0 or less.
 - **Progress screen:** the button switches to its progress screen before it
   checks the header's ID and slot. Guess: after a refused or interrupted
   upload, the screen stays until the next finished upload or a restart. So
@@ -748,7 +748,7 @@ Things to watch for:
 - **No more than 28 slides:** a slideshow has 112 positions, but deleting one
   (0x08001c80) clears only the first 28. Positions after that stay filled,
   so a later slideshow in the same entry would fail there. This also applies
-  to slideshows created over BLE.
+  to slideshows created over BLE. Both slideshow tools enforce the limit.
 - **Slide count of 0:** never send it. The header alone would count as a
   complete list, and the next command 30 would create an empty slideshow.
 - **Interrupted list:** the state doesn't reset by itself. Sending too much
