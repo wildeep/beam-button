@@ -4,19 +4,37 @@ import SwiftUI
 /// Positions a picture in the round display before it's added.
 struct ImportSheet: View {
     @Environment(AppModel.self) private var model
-    @State var pending: PendingImport
+    @State private var pending: PendingImport
+    private let originalName: String
     @State private var dragStart: Framing?
     @State private var zoomStart: Double?
+    /// The section of the movie that `pending.picture` shows.
+    @State private var convertedSection: MovieSection?
+    @State private var couldNotConvert = false
     @FocusState private var isPreviewFocused: Bool
 
-    private static let side = 280.0
+    /// Smaller for movies, to make room for their controls.
+    private var side: Double { pending.section == nil ? 280 : 200 }
+
+    init(pending: PendingImport) {
+        _pending = State(initialValue: pending)
+        originalName = pending.name
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Position the Picture").font(.headline)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline)
+                if let format = pending.picture.convertedFrom {
+                    Text("The button doesn’t support this format (\(format)). Lapel can convert a copy. The original file doesn’t change.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
 
             RoundPreview(image: Picture.render(pending.picture.images[0], framing: pending.framing), symbol: "photo")
-                .frame(width: Self.side, height: Self.side)
+                .frame(width: side, height: side)
                 .contentShape(.circle)
                 .gesture(drag.simultaneously(with: magnify))
                 .focusable()
@@ -43,10 +61,23 @@ struct ImportSheet: View {
             Form {
                 TextField("Name:", text: $pending.name)
                 Slider(value: zoom, in: Framing.zoomRange) { Text("Zoom:") }
+                if let section = pending.section { controls(for: section) }
+            }
+
+            if couldNotConvert {
+                Label("Lapel couldn’t convert this part of the movie. Choose another part.",
+                      systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .lineLimit(3, reservesSpace: true)
+            } else if pending.section != nil {
+                Text("The GIF has \(pending.picture.images.count) frames and no sound. Parts longer than 3 seconds play less smoothly. Adding it takes about \(uploadTime).")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3, reservesSpace: true)  // Keeps the sheet's size while a slider moves.
             }
 
             if pending.picture.originalFrameCount > pending.picture.images.count {
-                Text("This GIF has \(pending.picture.originalFrameCount) frames. Lapel adds \(pending.picture.images.count) evenly spaced frames, the most that the button can play. The GIF’s length stays the same.")
+                Text("This animation has \(pending.picture.originalFrameCount) frames. Lapel adds \(pending.picture.images.count) evenly spaced frames, the most that the button can play. Its length stays the same.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -56,17 +87,93 @@ struct ImportSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { close() }
                     .keyboardShortcut(.cancelAction)
-                Button("Add") {
+                if isConverting {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel("Converting")
+                }
+                Button(pending.picture.convertedFrom == nil ? "Add" : "Convert and Add") {
                     close()
                     model.startUpload(of: pending)
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(pending.name.trimmingCharacters(in: .whitespaces).isEmpty || !model.canChange)
+                .disabled(pending.name.trimmingCharacters(in: .whitespaces).isEmpty || !model.canChange
+                          || isConverting || couldNotConvert)
             }
         }
         .padding(20)
         .frame(width: 380)
         .defaultFocus($isPreviewFocused, true)
+        .task(id: pending.section) { await convertSection() }
+    }
+
+    private var title: String {
+        guard pending.picture.convertedFrom != nil else { return "Position the Picture" }
+        return pending.picture.isAnimated ? "Convert “\(originalName)” to a GIF?" : "Convert “\(originalName)” to a JPEG?"
+    }
+
+    private var isConverting: Bool { pending.section != convertedSection && !couldNotConvert }
+
+    private var uploadTime: String {
+        Duration.seconds(max(10, pending.picture.images.count * 7))
+            .formatted(.units(allowed: [.minutes, .seconds], width: .wide, maximumUnitCount: 1))
+    }
+
+    @ViewBuilder private func controls(for section: MovieSection) -> some View {
+        if section.latestStart > 0.1 {
+            LabeledContent("Start:") {
+                HStack {
+                    Slider(value: part(\.start), in: 0 ... section.latestStart) { Text("Start") }
+                        .labelsHidden()
+                    time(section.start)
+                }
+            }
+        }
+        if section.longest > 1 {
+            LabeledContent("Length:") {
+                HStack {
+                    Slider(value: part(\.length), in: 1 ... section.longest) { Text("Length") }
+                        .labelsHidden()
+                    time(section.length)
+                }
+            }
+        }
+    }
+
+    private func time(_ seconds: Double) -> some View {
+        Text(Duration.seconds(seconds), format: .units(allowed: [.minutes, .seconds], width: .narrow,
+                                                       fractionalPart: .show(length: 1)))
+            .monospacedDigit()
+            .frame(width: 64, alignment: .trailing)
+    }
+
+    private func part(_ path: WritableKeyPath<MovieSection, Double>) -> Binding<Double> {
+        Binding { pending.section?[keyPath: path] ?? 0 } set: { value in
+            guard var section = pending.section else { return }
+            section[keyPath: path] = value
+            section.start = min(section.start, section.latestStart)
+            pending.section = section
+        }
+    }
+
+    /// Reads the frames again after the user picks another part of the movie.
+    private func convertSection() async {
+        guard let section = pending.section else { return }
+        // The first section was converted before the sheet opened.
+        if convertedSection == nil, section == MovieSection(movie: section.movie) {
+            convertedSection = section
+            return
+        }
+        couldNotConvert = false
+        do {
+            try await Task.sleep(for: .milliseconds(150))  // Wait for the slider to settle.
+            let picture = try await section.picture()
+            try Task.checkCancellation()
+            pending.picture = picture
+            convertedSection = section
+        } catch {
+            if !Task.isCancelled { couldNotConvert = true }
+        }
     }
 
     private func close() { model.imports.removeAll { $0.id == pending.id } }
@@ -81,8 +188,8 @@ struct ImportSheet: View {
                 let start = dragStart ?? pending.framing
                 dragStart = start
                 update {
-                    $0.x = start.x + value.translation.width / Self.side
-                    $0.y = start.y + value.translation.height / Self.side
+                    $0.x = start.x + value.translation.width / side
+                    $0.y = start.y + value.translation.height / side
                 }
             }
             .onEnded { _ in dragStart = nil }

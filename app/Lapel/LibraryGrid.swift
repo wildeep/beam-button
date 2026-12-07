@@ -10,6 +10,8 @@ struct LibraryGrid: View {
 
     private static let cell = 132.0
     private static let spacing = 16.0
+    /// The best choice first, because apps often copy one picture in several formats.
+    private static let pasteTypes: [UTType] = [.gif, .png, .jpeg, .heic, .webP, .svg, .tiff, .bmp, .pdf]
     private var columns: Int { max(1, Int((width - Self.spacing) / (Self.cell + Self.spacing))) }
 
     var body: some View {
@@ -61,7 +63,7 @@ struct LibraryGrid: View {
             return .handled
         }
         .onDeleteCommand(perform: model.canDeleteSelection ? { model.itemToDelete = model.selectedItem } : nil)
-        .onPasteCommand(of: model.canChange ? [.fileURL, .gif, .png, .jpeg, .heic, .tiff] : [], perform: paste)
+        .onPasteCommand(of: model.canChange ? [.fileURL] + Self.pasteTypes : [], perform: paste)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Library")
     }
@@ -105,7 +107,7 @@ struct LibraryGrid: View {
                 _ = provider.loadObject(ofClass: URL.self) { url, _ in
                     if let url { Task { @MainActor in model.open([url]) } }
                 }
-            } else if let type = [UTType.gif, .png, .jpeg, .heic, .tiff].first(where: {
+            } else if let type = Self.pasteTypes.first(where: {
                 provider.hasItemConformingToTypeIdentifier($0.identifier)
             }) {
                 _ = provider.loadDataRepresentation(for: type) { data, _ in

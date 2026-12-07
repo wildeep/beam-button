@@ -35,6 +35,8 @@ public struct Picture: Sendable {
     public let milliseconds: [Int]
     /// The number of frames in the file, which can be more than `images`.
     public let originalFrameCount: Int
+    /// The file's format, if it's one that the app should offer to convert.
+    public let convertedFrom: String?
 
     public var isAnimated: Bool { images.count > 1 }
     public var width: Int { images[0].width }
@@ -44,14 +46,33 @@ public struct Picture: Sendable {
         try self.init(data: Data(contentsOf: url))
     }
 
+    init(images: [CGImage], milliseconds: [Int], convertedFrom: String?) {
+        self.images = images
+        self.milliseconds = milliseconds
+        self.convertedFrom = convertedFrom
+        originalFrameCount = images.count
+    }
+
     public init(data: Data) throws {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              CGImageSourceGetCount(source) > 0 else { throw ButtonError.unusablePicture }
+        if let page = try Self.pdfPage(data) {
+            self.init(images: [page], milliseconds: [0], convertedFrom: Self.describe(.pdf))
+            return
+        }
+        if let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0 {
+            try self.init(source: source)
+            return
+        }
+        guard let image = try Self.svg(data) else { throw ButtonError.unusablePicture }
+        self.init(images: [image], milliseconds: [0], convertedFrom: Self.describe(.svg))
+    }
+
+    private init(source: CGImageSource) throws {
         let type = CGImageSourceGetType(source).flatMap { UTType($0 as String) }
         let count = CGImageSourceGetCount(source)
         // Other formats, such as HEIC, can hold extra pictures that aren't
         // animation frames.
-        let animates = count > 1 && [.gif, .png, .webP].contains(type)
+        let animates = count > 1 && Self.animatedTypes.contains(type?.identifier)
+        convertedFrom = Self.conversion(from: type, isAnimated: animates)
 
         if animates {
             let groups = Self.frameGroups(count: count, limit: Limits.framesPerClip.upperBound)
@@ -60,10 +81,23 @@ public struct Picture: Sendable {
             milliseconds = groups.map { $0.reduce(0) { $0 + delays[$1] } }
             originalFrameCount = count
         } else {
-            images = [try Self.image(source, CGImageSourceGetPrimaryImageIndex(source))]
+            var index = CGImageSourceGetPrimaryImageIndex(source)
+            if type == .ico || type == .icns {  // The same icon in several sizes
+                index = (0 ..< count).max { Self.width(source, $0) < Self.width(source, $1) } ?? index
+            }
+            images = [try Self.image(source, index)]
             milliseconds = [0]
             originalFrameCount = 1
         }
+    }
+
+    private static let animatedTypes: Set<String?> = [
+        UTType.gif.identifier, UTType.png.identifier, UTType.webP.identifier, "public.heics", "public.avis",
+    ]
+
+    private static func width(_ source: CGImageSource, _ index: Int) -> Int {
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
+        return properties?[kCGImagePropertyPixelWidth] as? Int ?? 0
     }
 
     /// Splits the frames into at most `limit` even groups. The app shows the
@@ -96,6 +130,7 @@ public struct Picture: Sendable {
             (kCGImagePropertyGIFDictionary, kCGImagePropertyGIFUnclampedDelayTime, kCGImagePropertyGIFDelayTime),
             (kCGImagePropertyPNGDictionary, kCGImagePropertyAPNGUnclampedDelayTime, kCGImagePropertyAPNGDelayTime),
             (kCGImagePropertyWebPDictionary, kCGImagePropertyWebPUnclampedDelayTime, kCGImagePropertyWebPDelayTime),
+            (kCGImagePropertyHEICSDictionary, kCGImagePropertyHEICSUnclampedDelayTime, kCGImagePropertyHEICSDelayTime),
         ]
         for (dictionary, unclamped, clamped) in formats {
             guard let values = properties?[dictionary] as? [CFString: Any] else { continue }

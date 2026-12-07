@@ -216,23 +216,29 @@ final class AppModel {
                 let name = url.deletingPathExtension().lastPathComponent
                 let isScoped = url.startAccessingSecurityScopedResource()
                 defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
-                await read(name: name) { try Picture(contentsOf: url) }
+                await read(name: name) { try await ImportedFile(contentsOf: url) }
             }
         }
     }
 
     func add(_ data: Data, name: String) {
-        Task { await read(name: name) { try Picture(data: data) } }
+        Task { await read(name: name) { .picture(try Picture(data: data)) } }
     }
 
-    private func read(name: String, _ body: @escaping @Sendable () throws -> Picture) async {
+    private func read(name: String, _ body: @escaping @Sendable () async throws -> ImportedFile) async {
         guard canChange || !imports.isEmpty else { return }
         do {
-            let picture = try await Task.detached { try body() }.value
-            imports.append(PendingImport(name: name, picture: picture))
+            switch try await Task.detached(operation: body).value {
+            case .picture(let picture):
+                imports.append(PendingImport(name: name, picture: picture))
+            case .movie(let movie):
+                let section = MovieSection(movie: movie)
+                let picture = try await section.picture()
+                imports.append(PendingImport(name: name, picture: picture, section: section))
+            }
         } catch {
             problem = Problem(title: "“\(name)” can’t be added.",
-                              message: "Choose a picture in a format such as JPEG, PNG, HEIC, or GIF.")
+                              message: "Lapel can’t convert this file. Choose a picture, a PDF, or a movie that opens in Preview or QuickTime Player.")
         }
     }
 
@@ -283,8 +289,30 @@ final class AppModel {
 struct PendingImport: Identifiable {
     let id = UUID()
     var name: String
-    let picture: Picture
+    var picture: Picture
     var framing = Framing()
+    /// For a movie: the part to convert.
+    var section: MovieSection?
+}
+
+struct MovieSection: Equatable {
+    let movie: Movie
+    var start = 0.0
+    var length: Double
+
+    init(movie: Movie) {
+        self.movie = movie
+        length = min(movie.duration, Movie.defaultSection)
+    }
+
+    var longest: Double { min(movie.duration, Movie.longestSection) }
+    var latestStart: Double { max(0, movie.duration - length) }
+
+    func picture() async throws -> Picture { try await movie.picture(start: start, length: length) }
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.movie === b.movie && a.start == b.start && a.length == b.length
+    }
 }
 
 extension StoredItem {

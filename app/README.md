@@ -31,6 +31,15 @@ xcrun swift test
   the window, or paste one. Drag the picture or press the arrow keys to
   position it, and then click **Add**. An image takes about 8 seconds. A GIF
   takes about 7 seconds for each frame, up to 24 frames.
+- **Add another kind of file:** Add it the same way. If the file isn't a JPEG,
+  PNG, GIF, HEIC, or TIFF picture, Lapel offers to convert a copy. The original
+  file doesn't change.
+  - Other pictures that macOS can read, such as WebP, AVIF, BMP, and SVG, become
+    a JPEG. So does the first page of a PDF.
+  - Animated pictures, such as an animated PNG, become a GIF.
+  - Movies that QuickTime Player can open become a GIF without sound. Choose
+    where the GIF starts and how long it is, up to 12 seconds. It has at most 24
+    frames, so parts longer than 3 seconds play less smoothly.
 - **Show an item:** Double-click it, or select it and press Command-Return.
 - **Delete an item:** Select it, and then press Delete. You can't undo this.
 - **Change the button's settings:** Click an empty area in the library. The

@@ -22,6 +22,7 @@ image and a GIF. The other settings are still to be tested there; see
 | Change brightness and auto dim, and read auto dim back | VoiceOver, Reduce Motion, and Increase Contrast |
 | Menus, shortcuts, toolbar customization, and light and dark appearance | Full screen and right-to-left layout |
 | Close the window during an upload and cancel quitting | Choosing **Stop and Quit** |
+| Offer to convert WebP, SVG, PDF, animated PNG, and MP4 files; convert and upload a WebP and part of an MP4 | Converted files on the real button; the alert for a dropped file that can't be converted |
 
 ## First version
 
@@ -81,6 +82,22 @@ Context menus on items repeat Show on Button and Delete, without shortcuts.
 A GIF can have at most 24 frames on the button. For a longer one, the sheet
 says so and offers to use 24 evenly spaced frames. The total duration stays
 the same.
+
+The button stores only 400×400 JPEG frames, so the app converts every file.
+It adds JPEG, PNG, GIF, HEIC, and TIFF pictures without mentioning that. For
+any other format, the sheet asks first: "Convert “NAME” to a JPEG?" or "…to a
+GIF?", names the format, and says that the original file doesn't change. The
+button is **Convert and Add**.
+
+| File | Becomes |
+| --- | --- |
+| Other pictures that macOS reads, such as WebP, AVIF, BMP, and SVG | A JPEG |
+| PDF | A JPEG of the first page, on white |
+| Animated PNG, WebP, and similar | A GIF |
+| Movie | A GIF without sound, from a part that the user chooses: 3 seconds by default, 12 at most, with 8 frames per second and 24 frames at most |
+
+The file picker dims files that can't be converted. If one is dropped on the
+window, an alert says which kinds of files work.
 
 Canceling a GIF can leave part of the clip on the button. The app deletes
 only that partial clip, by the ID it created.

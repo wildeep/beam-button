@@ -17,7 +17,7 @@ struct LibraryWindow: View {
                 InspectorView()
                     .inspectorColumnWidth(min: 240, ideal: 270, max: 360)
             }
-            .fileImporter(isPresented: $model.isChoosingFiles, allowedContentTypes: [.image],
+            .fileImporter(isPresented: $model.isChoosingFiles, allowedContentTypes: ImportedFile.types,
                           allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { model.open(urls) }
             }
