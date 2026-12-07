@@ -1,0 +1,124 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		4C4150454C00000000000001 = {isa = PBXBuildFile; productRef = 4C4150454C00000000000002; };
+		4C4150454C00000000000003 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Lapel.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4C4150454C00000000000004 = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (4C4150454C00000000000014, ); path = Lapel; sourceTree = "<group>"; };
+		4C4150454C00000000000014 = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (Lapel.entitlements, ); target = 4C4150454C00000000000008; };
+		4C4150454C00000000000005 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (4C4150454C00000000000001, ); runOnlyForDeploymentPostprocessing = 0; };
+		4C4150454C00000000000006 = {isa = PBXGroup; children = (4C4150454C00000000000004, 4C4150454C00000000000007, ); sourceTree = "<group>"; };
+		4C4150454C00000000000007 = {isa = PBXGroup; children = (4C4150454C00000000000003, ); name = Products; sourceTree = "<group>"; };
+		4C4150454C00000000000008 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4C4150454C00000000000009;
+			buildPhases = (4C4150454C0000000000000A, 4C4150454C00000000000005, 4C4150454C0000000000000B, );
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (4C4150454C00000000000004, );
+			name = Lapel;
+			packageProductDependencies = (4C4150454C00000000000002, );
+			productName = Lapel;
+			productReference = 4C4150454C00000000000003;
+			productType = "com.apple.product-type.application";
+		};
+		4C4150454C0000000000000C = {
+			isa = PBXProject;
+			attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2720; };
+			buildConfigurationList = 4C4150454C0000000000000D;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base, );
+			mainGroup = 4C4150454C00000000000006;
+			packageReferences = (4C4150454C0000000000000E, );
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 4C4150454C00000000000007;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (4C4150454C00000000000008, );
+		};
+		4C4150454C0000000000000B = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		4C4150454C0000000000000A = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		4C4150454C0000000000000F = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		4C4150454C00000000000010 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		4C4150454C00000000000011 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Lapel/Lapel.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Lapel uses Bluetooth to find your button and send pictures to it.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Not affiliated with BEAM Authentic.";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.wildeep.Lapel";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+			};
+			name = Debug;
+		};
+		4C4150454C00000000000012 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Lapel/Lapel.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Lapel uses Bluetooth to find your button and send pictures to it.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Not affiliated with BEAM Authentic.";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.wildeep.Lapel";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+			};
+			name = Release;
+		};
+		4C4150454C0000000000000D = {isa = XCConfigurationList; buildConfigurations = (4C4150454C0000000000000F, 4C4150454C00000000000010, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		4C4150454C00000000000009 = {isa = XCConfigurationList; buildConfigurations = (4C4150454C00000000000011, 4C4150454C00000000000012, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		4C4150454C0000000000000E = {isa = XCLocalSwiftPackageReference; relativePath = LapelKit; };
+		4C4150454C00000000000002 = {isa = XCSwiftPackageProductDependency; productName = LapelKit; };
+	};
+	rootObject = 4C4150454C0000000000000C;
+}
