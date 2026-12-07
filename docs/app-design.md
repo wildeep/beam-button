@@ -184,3 +184,7 @@ Needs Xcode 27 and macOS 26 or later. No paid developer account:
    items and 63 free slots. A three-frame GIF (0xe7fc0107) also played in the
    right order, in Lapel's preview and on the button, and deleting it freed
    all three slots.
+4. Add a file that needs the conversion offer, such as a WebP, a PDF, or a
+   movie. Not done yet. With the version that has the offer, the owner added a
+   photo and it looked right on the button (2026-12-06), but the photo was
+   probably a JPEG or HEIC file, which Lapel adds without the offer.
