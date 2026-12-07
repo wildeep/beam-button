@@ -13,6 +13,7 @@ beam_report.txt
 # Xcode
 build/
 DerivedData/
+.build/
 *.xcuserstate
 xcuserdata/
 
