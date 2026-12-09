@@ -39,6 +39,9 @@ Never do these without the user's explicit approval in the current session:
   to 100: the firmware also accepts 222, the erase value.
 - Factory menu option **8** (Transition to DFU Mode): firmware-update mode,
   exit method unknown.
+- Hidden factory menu options **96**, **97**, and **98**: they reset or
+  rewrite the factory and settings databases, and 96 and 97 restart the
+  button. They don't appear in the menu.
 - Any write to Bluetooth service `5cee0000-f17a-43c4-b4c6-1771fca1bc8f`:
   the image upload channel. A bad upload might corrupt stored content.
 - Any write to `a0002` (brightness) other than an ordinary brightness value:

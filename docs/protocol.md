@@ -25,7 +25,7 @@ What a Mac app can do with the button, as of 2026-12-06:
 | Reclaim the 35 orphaned slots | No method yet | [Orphaned slots](#orphaned-slots) |
 | Read settings, counts, and content IDs over USB | Confirmed | `tools/beam_usb.py`. The GIF list can be incomplete. See [Desktop app USB packets](#desktop-app-usb-packets) |
 | Upload over USB (command 30) | Confirmed for images, GIF clips, and slideshows | About 5 s per image or frame, no Bluetooth needed. `tools/beam_usb_upload.py`. See [USB transfer](#usb-transfer) |
-| Copy images off the button | No method known | Neither BLE nor the USB packets have a read channel for image data |
+| Copy images off the button | Ruled out for firmware 1.5.88 (from the firmware) | No interface sends stored image data out. Checked 2026-12-08, including hidden menu options. See [No way to read images back](#no-way-to-read-images-back) |
 | Mac app | Confirmed for listing, showing, adding and deleting images and GIFs, and brightness | The other settings aren't tested from the app on the real button. See [`app/README.md`](../app/README.md) and [Mac app design](app-design.md) |
 
 ## Progress
@@ -86,6 +86,10 @@ What a Mac app can do with the button, as of 2026-12-06:
   back, and changed the brightness from 70 to 30 and back.
   It also uploaded a test image and a three-frame test GIF and deleted
   them, which freed their slots.
+- **2026-12-08:** Searched the firmware for any way to read stored images
+  back, and found none. Found five hidden factory menu options (20, 35, 96,
+  97, and 98); 96 to 98 reset or rewrite the databases and were added to
+  the safety rules.
 
 ## Open questions and planned tests
 
@@ -287,6 +291,23 @@ Risk of each option, judged from its name only:
 | **Don't use** | 1, 11, 12 | Overwrites the Bluetooth MAC address or serial numbers (DSN, PSN) |
 | **Don't use** | 7 | Erases stored images |
 | **Don't use yet** | 8 | Firmware-update mode; the way back out is unknown. Holding both buttons while the button starts on USB power does the same (from the firmware) |
+| **Don't use** | 96, 97, 98 | Hidden. Reset or rewrite the databases; see [Hidden menu options](#hidden-menu-options) |
+
+#### Hidden menu options
+
+From the firmware, 2026-12-08. None of these is tested. The menu code also
+accepts five numbers that `help` doesn't list:
+
+| Option | What it does | Risk |
+| --- | --- | --- |
+| 20 | Prompts `Enter slot number:`, checks whether that flash slot is erased (`sffsIsSlotErased`), and prints `Slot N is EMPTY` or `Slot N is NOT EMPTY`. Prints no slot data | Read-only, guess |
+| 35 | Toggles a flag in RAM that every log call checks. It chooses where log messages go. Guess: it turns the live debug log over USB on and off | Probably harmless; RAM only |
+| 96 | Resets the factory database to defaults (`Defaulting factory database`), reads the database, waits 0.5 s, and restarts. Guess: the factory database holds the MAC address, DSN, and PSN | **Don't use** |
+| 97 | Resets the settings and factory databases to defaults, prints `REMOVE USB CABLE FROM THE DEVICE`, waits 3 s, prints `THE DEVICE IS RESETTING`, and restarts | **Don't use** |
+| 98 | Runs an unidentified function, and then writes the database to flash (`writeDbToFlash`), which erases and rewrites the config slot | **Don't use** |
+
+The same code treats 9 (Show RSSI) as an invalid entry, so option 9
+probably prints `*****Invalid Response`. Guess.
 
 "Gas gauge" is the STC3115 battery fuel gauge. "Slot header" and "Entity
 Mgr" probably describe how images are stored in flash.
@@ -859,6 +880,28 @@ so far:
 | 15 | Look up a content ID in flash and return its slot's type |
 | 0x11 | Choose the working GIF clip |
 | 0x12, 0x13 | Get and set the slideshow interval |
+
+### No way to read images back
+
+From the firmware, 2026-12-08: firmware 1.5.88 has no way to send stored
+image data off the button. Checked:
+
+- **USB.** All 37 calls to the USB send function are in the factory menu
+  or the logging code. The menu sends only fixed text, and the dumps print
+  slot headers, IDs, and settings. The desktop-app packets were mapped
+  earlier and return only IDs, counts, and settings.
+- **Bluetooth.** Every characteristic was mapped earlier. The ones that
+  read content return IDs, counts, or a slot type.
+- **Hidden menu options.** Option 20 reports only whether a slot is empty.
+- **Verify Region.** The upload's verify step computes a CRC, but over the
+  RAM buffer holding the data just received, not over stored slots, and it
+  answers only pass or fail.
+- **Hex output.** Every format that prints bytes in hex prints a content
+  ID, a slot header, or a settings field.
+
+Stored pixels go only to the display. The only routes left are hardware
+ones, such as a debug probe on the processor or reading the flash chip
+directly. Both mean opening the case, so they aren't planned.
 
 ### Unused characteristics
 
