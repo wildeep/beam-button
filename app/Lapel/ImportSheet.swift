@@ -135,10 +135,8 @@ struct ImportSheet: View {
     private var frameControls: some View {
         LabeledContent("Frames:") {
             HStack {
-                Slider(value: Binding { Double(firstFrame) } set: { pending.firstFrame = Int($0.rounded()) },
-                       in: 0 ... Double(total - frameCount), step: 1) { Text("First Frame") }
-                    .labelsHidden()
-                    .accessibilityValue(frameRange)
+                FramePicker(total: total, count: frameCount,
+                            first: Binding { firstFrame } set: { pending.firstFrame = $0 })
                 Text(frameRange)
                     .monospacedDigit()
                     .frame(width: 64, alignment: .trailing)
@@ -171,9 +169,9 @@ struct ImportSheet: View {
         let counted = model.slotTable == nil
             ? " Lapel counts space exactly after the button is plugged in with a USB cable." : ""
         if frameCount == 1 {
-            return "The button has room for one more picture, so Lapel adds a single frame as a still image. Choose the frame with the slider." + counted
+            return "The button has room for one more picture, so Lapel adds a single frame as a still image. Drag the selection to choose the frame." + counted
         }
-        return "The button has room for \(frameCount) of the \(total) frames. Choose which ones to add with the slider." + counted
+        return "The button has room for \(frameCount) of the \(total) frames. Drag the selection to choose which ones to add." + counted
     }
 
     private var title: String {
