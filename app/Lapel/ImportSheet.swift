@@ -33,7 +33,7 @@ struct ImportSheet: View {
                 }
             }
 
-            RoundPreview(image: Picture.render(pending.picture.images[0], framing: pending.framing), symbol: "photo")
+            RoundPreview(image: Picture.render(pending.picture.images[firstFrame], framing: pending.framing), symbol: "photo")
                 .frame(width: side, height: side)
                 .contentShape(.circle)
                 .gesture(drag.simultaneously(with: magnify))
@@ -62,6 +62,22 @@ struct ImportSheet: View {
                 TextField("Name:", text: $pending.name)
                 Slider(value: zoom, in: Framing.zoomRange) { Text("Zoom:") }
                 if let section = pending.section { controls(for: section) }
+                if isLimited, total > frameCount { frameControls }
+            }
+
+            if isLimited, frameCount > 1 {
+                HStack(spacing: 32) {
+                    thumbnail(firstFrame, label: "First Frame")
+                    thumbnail(firstFrame + frameCount - 1, label: "Last Frame")
+                }
+                .frame(maxWidth: .infinity)
+            }
+
+            if let space = spaceMessage {
+                Text(space)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if couldNotConvert {
@@ -70,7 +86,7 @@ struct ImportSheet: View {
                     .font(.callout)
                     .lineLimit(3, reservesSpace: true)
             } else if pending.section != nil {
-                Text("The GIF has \(pending.picture.images.count) frames and no sound. Parts longer than 3 seconds play less smoothly. Adding it takes about \(uploadTime).")
+                Text("The GIF has \(frameCount) frames and no sound. Parts longer than 3 seconds play less smoothly. Adding it takes about \(uploadTime).")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(3, reservesSpace: true)  // Keeps the sheet's size while a slider moves.
@@ -98,13 +114,66 @@ struct ImportSheet: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(pending.name.trimmingCharacters(in: .whitespaces).isEmpty || !model.canChange
-                          || isConverting || couldNotConvert)
+                          || isConverting || couldNotConvert || model.usableSlots == 0)
             }
         }
         .padding(20)
         .frame(width: 380)
         .defaultFocus($isPreviewFocused, true)
         .task(id: pending.section) { await convertSection() }
+        .onChange(of: total) { pending.firstFrame = 0 }
+    }
+
+    // MARK: Space
+
+    private var total: Int { pending.picture.images.count }
+    private var frameCount: Int { pending.frameCount(fitting: model.usableSlots) }
+    /// Whether only some of the frames fit on the button.
+    private var isLimited: Bool { frameCount < total }
+    private var firstFrame: Int { min(pending.firstFrame, total - frameCount) }
+
+    private var frameControls: some View {
+        LabeledContent("Frames:") {
+            HStack {
+                Slider(value: Binding { Double(firstFrame) } set: { pending.firstFrame = Int($0.rounded()) },
+                       in: 0 ... Double(total - frameCount), step: 1) { Text("First Frame") }
+                    .labelsHidden()
+                    .accessibilityValue(frameRange)
+                Text(frameRange)
+                    .monospacedDigit()
+                    .frame(width: 64, alignment: .trailing)
+            }
+        }
+    }
+
+    private var frameRange: String {
+        frameCount == 1 ? "\(firstFrame + 1) of \(total)" : "\(firstFrame + 1)–\(firstFrame + frameCount) of \(total)"
+    }
+
+    private func thumbnail(_ number: Int, label: String) -> some View {
+        VStack(spacing: 4) {
+            RoundPreview(image: Picture.render(pending.picture.images[number], framing: pending.framing),
+                         symbol: "photo")
+                .frame(width: 64, height: 64)
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label), frame \(number + 1)")
+    }
+
+    private var spaceMessage: String? {
+        if model.usableSlots == 0 {
+            return "The button is full. Delete an item, and then try again."
+        }
+        guard isLimited else { return nil }
+        let counted = model.slotTable == nil
+            ? " Lapel counts space exactly after the button is plugged in with a USB cable." : ""
+        if frameCount == 1 {
+            return "The button has room for one more picture, so Lapel adds a single frame as a still image. Choose the frame with the slider." + counted
+        }
+        return "The button has room for \(frameCount) of the \(total) frames. Choose which ones to add with the slider." + counted
     }
 
     private var title: String {
@@ -115,7 +184,7 @@ struct ImportSheet: View {
     private var isConverting: Bool { pending.section != convertedSection && !couldNotConvert }
 
     private var uploadTime: String {
-        Duration.seconds(max(10, pending.picture.images.count * 7))
+        Duration.seconds(max(10, frameCount * 7))
             .formatted(.units(allowed: [.minutes, .seconds], width: .wide, maximumUnitCount: 1))
     }
 

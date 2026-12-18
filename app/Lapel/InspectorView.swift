@@ -67,11 +67,11 @@ private struct ButtonInspector: View {
                     LabeledContent("Battery", value: (Double(battery) / 100).formatted(.percent))
                 }
                 LabeledContent("Items", value: model.contents.items.count.formatted())
-                LabeledContent("Free Space", value: "Up to \(model.contents.freeSlots) pictures")
+                LabeledContent("Free Space", value: freeSpace)
             } header: {
                 Text("Button")
             } footer: {
-                Text("Each image uses one space, and each GIF uses one for every frame. Some free space might not be usable.")
+                Text("Each image uses one space, and each GIF uses one for every frame. " + spaceNote)
             }
             Section("Display") {
                 PercentControl(title: "Brightness", value: $model.settings.brightness)
@@ -91,6 +91,21 @@ private struct ButtonInspector: View {
         .formStyle(.grouped)
         .disabled(model.upload != nil)
         .onChange(of: model.settings) { model.saveSettings() }
+    }
+
+    private var freeSpace: String {
+        let count = model.usableSlots
+        let pictures = count == 1 ? "1 picture" : "\(count) pictures"
+        return model.slotTable == nil ? "Up to \(pictures)" : pictures
+    }
+
+    private var spaceNote: String {
+        guard let date = model.slotTableDate, model.slotTable != nil else {
+            return "Some free space might not be usable. Plug the button in with a USB cable so Lapel can count it exactly."
+        }
+        let orphaned = model.orphanedSlots
+        let held = orphaned == 0 ? "" : "\(orphaned) more \(orphaned == 1 ? "space holds" : "spaces hold") old data that the button can’t reuse. "
+        return held + "Counted over USB \(date.formatted(.relative(presentation: .named)))."
     }
 
     private var delays: some View {

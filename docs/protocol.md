@@ -22,7 +22,8 @@ What a Mac app can do with the button, as of 2026-12-06:
 | List content over BLE (b0001–b0003, d0001–d0005) | Confirmed | `tools/beam_list.py`. See [Listing content](#listing-content) |
 | Change settings (brightness, auto adjust, auto dim, dim level) | Confirmed | Each takes effect at once. Auto off works too, on battery only. See [Settings tests](#settings-tests) |
 | Work on battery power | Confirmed | Connects, reads, and uploads an image on battery. See [Battery tests](#battery-tests) |
-| Reclaim the 35 orphaned slots | No method yet | [Orphaned slots](#orphaned-slots) |
+| Reclaim the 36 orphaned slots | No method yet | [Orphaned slots](#orphaned-slots) |
+| Count usable free slots | Confirmed (2026-12-17) | a0006 includes orphaned slots. Lapel reads the slot table over USB (option 14) and counts the slots with `Valid = 0`. See [Counting usable slots](#counting-usable-slots) |
 | Read settings, counts, and content IDs over USB | Confirmed | `tools/beam_usb.py`. The GIF list can be incomplete. See [Desktop app USB packets](#desktop-app-usb-packets) |
 | Upload over USB (command 30) | Confirmed for images, GIF clips, and slideshows | About 5 s per image or frame, no Bluetooth needed. `tools/beam_usb_upload.py`. See [USB transfer](#usb-transfer) |
 | Copy images off the button | Ruled out for firmware 1.5.88 (from the firmware) | No interface sends stored image data out. Checked 2026-12-08, including hidden menu options. See [No way to read images back](#no-way-to-read-images-back) |
@@ -90,6 +91,12 @@ What a Mac app can do with the button, as of 2026-12-06:
   back, and found none. Found five hidden factory menu options (20, 35, 96,
   97, and 98); 96 to 98 reset or rewrite the databases and were added to
   the safety rules.
+- **2026-12-17:** Lapel now reads the slot table over USB by itself
+  (factory menu option 14, read-only) whenever the button is plugged in
+  with a data cable, and counts free space from the slots with `Valid = 0`.
+  It matched the button: 8 usable slots, and a0006 reported 44. Found a
+  36th orphaned slot, a single image `0x7e570014` in slot 57. Lapel also
+  offers to send fewer frames when a clip doesn't fit.
 
 ## Open questions and planned tests
 
@@ -205,12 +212,20 @@ before the Mac app is designed. These come before the numbered list below.
     Activate, and command 4 lists its slides (confirmed 2026-12-06). The
     test slideshow is deleted. Still to test: the time for a larger JPEG.
     **Never send 7, 13, 17, or 31.**
+13. **How `0x7e570014` was orphaned.** Found 2026-12-17 in slot 57, not
+    in any list. Its ID looks like a test ID. Check the tools and logs for
+    a test that used it, to see which kind of interrupted upload or delete
+    leaves an orphan.
+14. **Whether reading the slot table disturbs a Bluetooth connection.**
+    Lapel reads it over USB after each upload while the button is plugged
+    in, so the two links overlap. Not yet seen to cause trouble; watch for
+    dropped connections right after an upload on USB.
 
 ### Lower priority
 
-11. **What restarted the button after a long power hold on USB,** and which
+15. **What restarted the button after a long power hold on USB,** and which
     step of the dark-display recovery mattered. Risky to repeat.
-12. **How `0xDEADBEEF` leads to DFU mode,** and how to leave DFU mode
+16. **How `0xDEADBEEF` leads to DFU mode,** and how to leave DFU mode
     safely. Only needed for firmware work.
 
 ## Hardware
@@ -1724,7 +1739,8 @@ unchanged. Deleting the content that's on screen is untested.
 
 The 35 other slots counted as free aren't in the image list, but they still
 hold old data with `Valid = 1`, so uploads can't use them. Their IDs don't
-belong to any current image or clip:
+belong to any current image or clip (confirmed 2026-12-03; a 36th was
+found 2026-12-17, see below):
 
 | Content ID | Slots | Type |
 | --- | --- | --- |
@@ -1733,6 +1749,7 @@ belong to any current image or clip:
 | `0x012df6` | 41 | Image |
 | `0x015df1` | 44 | Image |
 | `0x01a984` | 80 | Image |
+| `0x7e570014` | 57 | Image. Found 2026-12-17. The `7e57` prefix matches the test IDs the tools use, so guess: a leftover from a USB or BLE test |
 
 This is probably content the button dropped from its database without
 erasing.
@@ -1741,6 +1758,20 @@ erasing.
 `6f 0f 01 00 00 00 00 00` to d0004 left all 31 slots of `0x010f6f`
 unchanged, and `numFreeSlots`, `numImages`, and the GIF list stayed the
 same. The delete command apparently only acts on IDs in the database.
+
+### Counting usable slots
+
+Confirmed 2026-12-17. The free slot count a0006 equals 112 minus the slots
+of the listed items, so it includes orphaned slots. The slots that uploads
+can use are the user slots (16–127) with `Valid = 0` in option 14's table.
+On 2026-12-17 a0006 read 44, the table had 8 slots with `Valid = 0`, and
+the difference was the 36 orphaned slots.
+
+Lapel reads the table over USB when the button is plugged in with a data
+cable, and again after each upload while it stays plugged in. It sends
+only `14` and a line ending. It keeps the count current as it adds and
+deletes items, and saves it between launches. Reading the table took a few
+seconds, and a Bluetooth connection made right afterward worked.
 
 ### Upload tool
 

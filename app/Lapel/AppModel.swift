@@ -44,6 +44,14 @@ final class AppModel {
     /// Pictures waiting to be positioned. The first one is in the sheet.
     var imports: [PendingImport] = []
 
+    /// The button's slot table from the last time it was plugged in with a data
+    /// cable. It tells orphaned slots apart from free ones.
+    private(set) var slotTable: SlotTable?
+    private(set) var slotTableDate: Date?
+    /// Whether the button is plugged in with a data cable.
+    private(set) var isOnUSB = false
+    private var needsSlotTable = true
+
     let isSimulated: Bool
     private var session: ButtonSession?
     private var connection: Task<Void, Never>?
@@ -53,6 +61,10 @@ final class AppModel {
     private init() {
         isSimulated = ProcessInfo.processInfo.arguments.contains("--simulated-button")
         library = Library(isSimulated: isSimulated)
+        if !isSimulated {
+            loadSlotTable()
+            Task { await watchUSB() }
+        }
     }
 
     var selectedItem: StoredItem? { contents.items.first { $0.id == selection } }
@@ -60,6 +72,14 @@ final class AppModel {
     var canChange: Bool { phase == .connected && upload == nil && !isWorking }
     var canShowSelection: Bool { canChange && selectedItem != nil && !isShowing(selectedItem) }
     var canDeleteSelection: Bool { canChange && selectedItem != nil }
+
+    /// Free slots that uploads can use: the empty slots in the slot table.
+    /// Without one, it's the button's own count, which can include orphaned
+    /// slots.
+    var usableSlots: Int { slotTable.map { min($0.emptySlots, contents.freeSlots) } ?? contents.freeSlots }
+    /// Slots that the button counts as free but that hold old data, which
+    /// uploads can't use. 0 without a slot table.
+    var orphanedSlots: Int { contents.freeSlots - usableSlots }
 
     func isShowing(_ item: StoredItem?) -> Bool {
         item != nil && item?.id == contents.activeID
@@ -164,6 +184,8 @@ final class AppModel {
         perform("Delete “\(name)”") { [self] session in
             try await session.delete(item.id)
             library.remove(item.id)
+            slotTable?.forget(item.id)
+            saveSlotTable()
             if selection == item.id { selection = nil }
         }
     }
@@ -244,7 +266,8 @@ final class AppModel {
 
     func startUpload(of pending: PendingImport) {
         guard canChange, let session else { return }
-        let picture = pending.picture, framing = pending.framing, name = pending.name
+        let picture = pending.chosenPicture(fitting: usableSlots), framing = pending.framing, name = pending.name
+        let unusable = orphanedSlots
         let state = Upload(name: name, preview: Picture.render(picture.images[0], framing: framing))
         upload = state
         uploadTask = Task {
@@ -259,10 +282,13 @@ final class AppModel {
                     (try picture.frames(framing: framing), try picture.previews(framing: framing))
                 }.value
                 let id = ContentID.random(avoiding: Set(contents.items.map(\.id)))
-                try await session.upload(frames, as: id, cancellation: state.cancellation) { progress in
+                try await session.upload(frames, as: id, unusableSlots: unusable, cancellation: state.cancellation) { progress in
                     Task { @MainActor in self.upload?.progress = progress }
                 }
                 library.add(id, name: name, frames: previews)
+                slotTable?.record(id, slots: frames.count)
+                saveSlotTable()
+                needsSlotTable = true
                 try await load(session)
                 selection = id
             } catch ButtonError.canceled {
@@ -272,6 +298,47 @@ final class AppModel {
                 if self.session != nil { try? await load(session) }
             }
         }
+    }
+
+    // MARK: USB
+
+    /// Reads the slot table whenever the button is plugged in with a data
+    /// cable, and again after an upload while it stays plugged in.
+    private func watchUSB() async {
+        var retryAfter = Date.distantPast
+        while !Task.isCancelled {
+            let path = USBButton.path()
+            isOnUSB = path != nil
+            if path == nil {
+                needsSlotTable = true
+            } else if let path, needsSlotTable, upload == nil, !isWorking, Date.now >= retryAfter {
+                do {
+                    slotTable = try await USBButton.slotTable(at: path)
+                    slotTableDate = .now
+                    needsSlotTable = false
+                    saveSlotTable()
+                } catch {
+                    // Another app might have the port open. Try again later.
+                    retryAfter = .now.addingTimeInterval(30)
+                }
+            }
+            try? await Task.sleep(for: .seconds(3))
+        }
+    }
+
+    private static let slotTableKey = "slotTable", slotTableDateKey = "slotTableDate"
+
+    private func loadSlotTable() {
+        let defaults = UserDefaults.standard
+        slotTable = defaults.data(forKey: Self.slotTableKey)
+            .flatMap { try? JSONDecoder().decode(SlotTable.self, from: $0) }
+        slotTableDate = defaults.object(forKey: Self.slotTableDateKey) as? Date
+    }
+
+    private func saveSlotTable() {
+        let defaults = UserDefaults.standard
+        defaults.set(try? JSONEncoder().encode(slotTable), forKey: Self.slotTableKey)
+        defaults.set(slotTableDate, forKey: Self.slotTableDateKey)
     }
 
     func cancelUpload() {
@@ -293,6 +360,18 @@ struct PendingImport: Identifiable {
     var framing = Framing()
     /// For a movie: the part to convert.
     var section: MovieSection?
+    /// When not every frame fits on the button: the first frame to add.
+    var firstFrame = 0
+
+    /// How many frames to add, when `slots` are free.
+    func frameCount(fitting slots: Int) -> Int { max(1, min(picture.images.count, slots)) }
+
+    /// The frames to add: all of them, or the run that starts at `firstFrame`.
+    func chosenPicture(fitting slots: Int) -> Picture {
+        let count = frameCount(fitting: slots)
+        let first = min(firstFrame, picture.images.count - count)
+        return count == picture.images.count ? picture : picture.frames(first ..< first + count)
+    }
 }
 
 struct MovieSection: Equatable {

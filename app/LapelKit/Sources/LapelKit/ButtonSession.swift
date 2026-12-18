@@ -186,7 +186,11 @@ public actor ButtonSession {
     /// If the upload is canceled or the button rejects a picture, the session
     /// ends the transfer, shows the earlier content, and deletes what was
     /// stored under the new ID.
-    public func upload(_ frames: [Frame], as id: ContentID, cancellation: UploadCancellation,
+    ///
+    /// `unusableSlots` is how many of the free slots that the button reports
+    /// are orphaned, as a `SlotTable` counts them.
+    public func upload(_ frames: [Frame], as id: ContentID, unusableSlots: Int = 0,
+                       cancellation: UploadCancellation,
                        progress: @escaping @Sendable (Double) -> Void) async throws {
         let plan = try UploadPlan(frames: frames, id: id)
         try await exclusively {
@@ -195,7 +199,7 @@ public actor ButtonSession {
             guard !before.items.contains(where: { $0.id == id }) else {
                 throw ButtonError.rejected(code: 2)
             }
-            guard before.freeSlots >= frames.count else { throw ButtonError.noRoom }
+            guard before.freeSlots - unusableSlots >= frames.count else { throw ButtonError.noRoom }
             if isClip {
                 let clips = before.items.filter { if case .gif = $0.kind { true } else { false } }
                 guard clips.count < Limits.clips else { throw ButtonError.tooManyClips }

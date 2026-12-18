@@ -53,6 +53,15 @@ public struct Picture: Sendable {
         originalFrameCount = images.count
     }
 
+    /// Some of the frames, in order, each with its own time. One frame makes
+    /// a still image.
+    public func frames(_ range: Range<Int>) -> Picture {
+        let range = range.clamped(to: images.indices)
+        guard !range.isEmpty else { return self }
+        return Picture(images: Array(images[range]), milliseconds: Array(milliseconds[range]),
+                       convertedFrom: convertedFrom)
+    }
+
     public init(data: Data) throws {
         if let page = try Self.pdfPage(data) {
             self.init(images: [page], milliseconds: [0], convertedFrom: Self.describe(.pdf))

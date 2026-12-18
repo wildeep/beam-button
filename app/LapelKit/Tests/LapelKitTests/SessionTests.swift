@@ -27,6 +27,15 @@ struct SessionTests {
         #expect(contents.canAddClip)
     }
 
+    @Test func refusesBeforeSendingWhenOnlyOrphanedSlotsAreFree() async throws {
+        await button.configure { $0.usableSlots = 2 }
+        let frames = try sampleFrames("count123.gif")
+        await #expect(throws: ButtonError.noRoom) {
+            try await session.upload(frames, as: newID, unusableSlots: 35, cancellation: .init()) { _ in }
+        }
+        #expect(await button.stored.isEmpty)
+    }
+
     @Test(arguments: ["usb_test.png", "count123.gif"])
     func uploadsAndShows(name: String) async throws {
         let frames = try sampleFrames(name)
