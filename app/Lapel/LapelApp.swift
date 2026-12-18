@@ -12,7 +12,7 @@ struct LapelApp: App {
                 .environment(model)
                 .frame(minWidth: 560, minHeight: 400)
         }
-        .defaultSize(width: 900, height: 600)
+        .defaultSize(width: 900, height: 720)
         .commands { LapelCommands(model: model) }
     }
 }
