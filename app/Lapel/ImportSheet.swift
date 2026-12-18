@@ -84,14 +84,14 @@ struct ImportSheet: View {
             }
 
             HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { close() }
-                    .keyboardShortcut(.cancelAction)
                 if isConverting {
                     ProgressView()
                         .controlSize(.small)
                         .accessibilityLabel("Converting")
                 }
+                Spacer()
+                Button("Cancel", role: .cancel) { close() }
+                    .keyboardShortcut(.cancelAction)
                 Button(pending.picture.convertedFrom == nil ? "Add" : "Convert and Add") {
                     close()
                     model.startUpload(of: pending)

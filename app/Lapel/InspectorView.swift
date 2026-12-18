@@ -6,7 +6,7 @@ struct InspectorView: View {
 
     var body: some View {
         if model.phase != .connected {
-            Text("No Selection")
+            Text("Not Connected")
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let item = model.selectedItem {
@@ -62,13 +62,16 @@ private struct ButtonInspector: View {
     var body: some View {
         @Bindable var model = model
         Form {
-            Section("Button") {
+            Section {
                 if let battery = model.battery {
                     LabeledContent("Battery", value: (Double(battery) / 100).formatted(.percent))
                 }
                 LabeledContent("Items", value: model.contents.items.count.formatted())
                 LabeledContent("Free Space", value: "Up to \(model.contents.freeSlots) pictures")
-                    .help("Each image uses one space, and each GIF uses one for every frame. Some free space might not be usable.")
+            } header: {
+                Text("Button")
+            } footer: {
+                Text("Each image uses one space, and each GIF uses one for every frame. Some free space might not be usable.")
             }
             Section("Display") {
                 PercentControl(title: "Brightness", value: $model.settings.brightness)
